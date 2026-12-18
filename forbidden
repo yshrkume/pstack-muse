@@ -1,0 +1,25 @@
+# One Python regex per line. A generated skill that matches any of them is held
+# by ./generate, and CI fails if one is committed.
+# Each names something the Muse app does not have: a Claude Code or Cursor tool,
+# agent type, model, path or plugin feature, or the Muse Code CLI's map.
+`(Task|Agent|Skill|TodoWrite|AskQuestion|AskUserQuestion|ScheduleWakeup|WebSearch|WebFetch|Grep|Glob|StrReplace|ReadFile|ApplyPatch|SwitchMode|CreatePlan|Await|Shell|Bash|MultiEdit|ExitPlanMode|EnterPlanMode|SendMessage|TaskCreate|TaskUpdate)`
+\b(Task|Agent|Skill|Shell) tool\b|\bTask subagent\b|\bTask call\b
+\b(AskQuestion|AskUserQuestion|TodoWrite|ScheduleWakeup|WebFetch)\b
+\bsubagent_type\b|\brun_in_background\b|\breadonly\b(?!\s+__)|\bis_background\b
+`(generalPurpose|general-purpose|explore|best-of-n-runner|poteto-agent|comment-sicko|thermo-nuclear-review-subagent)`|\bgeneralPurpose\b
+(?<![\w/])/loop\b
+\bCursor\b|\bcursor-team-kit\b|\bClaude\b(?! Code)|\bclaude-[a-z0-9.-]+|\bOpus\b|\bSonnet\b|\bHaiku\b|\bFable\b|\bGemini\b|\bgemini-[a-z0-9.-]+|\bGPT-?\d|\bcomposer-\d
+\bxhigh\b|\breasoning effort\b|\beffort level\b
+\bplugins?\b|\bsession-start\b|\bsessionStart\b|\bProject worker\b|\bPlan mode\b|\bAgent mode\b|\balways-applied rule\b|\.mdc\b
+~/\.claude\b|~/\.cursor\b|\.cursor/|\.claude/|CLAUDE\.md|claude-project-dir\.mjs|find-transcript\.mjs|index-transcript\.mjs|agent-transcripts|\$CLAUDE_|CURSOR_
+muse-tools\.md|\bsubagent_spawn\b|\bread_skill\b|\bworker\.md\b
+\breasoning level\b|`(arena runners|interrogate reviewers|swarm workers|arena cross-judge pool|judgment and prose)`
+# Cursor app features with no Muse counterpart.
+\bupdate_state\b
+\bSendToUser\b
+cursor\.(sh|com)
+# One person's machine, not every Muse: such facts belong in that user's ~/TOOLS.md or ~/AGENTS.md.
+~/\.local/bin/
+~/dotfiles
+/home/[a-z]
+/Users/[a-z]

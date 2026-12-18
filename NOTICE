@@ -1,0 +1,16 @@
+pstack-muse
+
+The skills in skills/ are generated from pstack, Lauren Tan's skill library in
+https://github.com/cursor/plugins (folder pstack/), released under the MIT
+License. The upstream file `upstream` records the release and commit each
+generation used. The generator rewrites the text for the Muse app: it removes
+Claude Code and Cursor tool names, models and paths, renames the skills to
+snake case, adds a skill.yaml to each, and replaces some passages and one whole
+file (overrides/poteto-mode/SKILL.md). Every change is listed in rewrites.md,
+overrides/ and config.
+
+The two closing bullets of each skill's "Available connectors" section are the
+two bullets the Muse skill template asks every skill to keep exactly as written.
+
+This project is not affiliated with or endorsed by Cursor, Lauren Tan or the
+makers of the Muse app.

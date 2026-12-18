@@ -1,0 +1,77 @@
+name: track upstream
+
+# Once a day, regenerate from the newest pstack release on cursor/plugins main.
+# A release whose skills pass the tests is committed to main and tagged, so a
+# Muse that follows main picks it up. A skill that still names a Claude Code or
+# Cursor feature is held at its previous version and reported in an issue.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: track
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch cursor/plugins main
+        run: .github/scripts/fetch-upstream "$RUNNER_TEMP/plugins"
+      - name: Compare versions
+        id: version
+        run: |
+          new=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$RUNNER_TEMP/plugins/pstack/plugin.json")
+          old=$(awk '$1 == "version" {print $2}' upstream)
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          if [ "$new" = "$old" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Regenerate
+        if: steps.version.outputs.changed == 'true'
+        id: generate
+        run: |
+          ./generate "$RUNNER_TEMP/plugins" 2>&1 | tee "$RUNNER_TEMP/generate.log"
+          if grep -q '^hold ' "$RUNNER_TEMP/generate.log"; then echo "held=true" >> "$GITHUB_OUTPUT"; else echo "held=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Test
+        if: steps.version.outputs.changed == 'true'
+        run: python3 -m unittest discover -s tests -v
+      - name: Commit and tag
+        if: steps.version.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.new }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "chore: regenerate from pstack $VERSION"
+          git tag "pstack-$VERSION"
+          git push --atomic origin HEAD:main "pstack-$VERSION"
+      - name: Report held skills
+        if: steps.generate.outputs.held == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.new }}
+        run: |
+          {
+            echo "pstack $VERSION was generated, but these skills were held at their previous version (or not shipped when new)."
+            echo "Fix each with a rewrite in rewrites.md or an override, then regenerate."
+            echo
+            echo '```'
+            sed -n '/^hold /,/^[^ ]/p' "$RUNNER_TEMP/generate.log"
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          gh issue create --title "pstack $VERSION: held skills" --body-file "$RUNNER_TEMP/body.md"
+      - name: Report a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="track upstream failed"
+          if [ -n "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then exit 0; fi
+          gh issue create --title "$title" --body "See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Nothing was committed."

@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""Generate Muse-native pstack skills from an upstream cursor/plugins checkout.
+
+usage: ./generate <cursor/plugins checkout> [--out <dir>] [--strict]
+       ./generate --check [<skills dir>]
+
+Muse reads a custom skill as <snake_name>/skill.yaml beside a SKILL.md without
+frontmatter (/opt/muse/skills/custom-connector-setup/templates/skill/). A
+folder without skill.yaml is indexed under its folder name, so a pstack
+description never reaches muse.skill_search. This turns each upstream
+pstack/skills/<name>/ into that layout:
+
+1. skill.yaml from the frontmatter and the first heading.
+2. Whole files from overrides/<name>/<path>, when listed in overrides/REVIEWED
+   with the sha256 of the upstream file they replace.
+3. Exact-text rewrites from rewrites.md, then the generic link rewrites below.
+4. A check against forbidden: a skill whose output still names a Claude Code or
+   Cursor tool, model, path or plugin feature is held. Its previous output, if
+   any, stays as it was, so an upstream release never ships a broken skill.
+
+Exit status: 0, or 1 with --strict when a skill was held. Writes <out>/../upstream.
+
+To bump: check out cursor/plugins at the new release, run this on it, clear each
+held skill with a rewrite or an override, and commit skills/, upstream and the
+rules together.
+
+--check is the contract CI holds the committed skills to: each folder has
+a skill.yaml whose name is the folder, a SKILL.md with a title and no
+frontmatter, no forbidden term and no dangling relative link. It prints one line
+per problem and exits 1 when there is any.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILLS_HOME = "~/workspace/custom-skills"
+CONNECTORS = """
+## Available connectors
+
+- Use `muse.connector_search` to find other connectors and `muse.skill_search` to find related skills.
+
+- If nothing here fits, look on the web for a maintained API or MCP server and set it up with [Custom Connectors and MCPs](/opt/muse/skills/custom-connector-setup/SKILL.md), or build a custom connector.
+"""
+
+
+def die(msg):
+    print(f"generate: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def snake(name):
+    return name.replace("-", "_")
+
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def read_config():
+    exclude, drop, attach = {}, [], {}
+    with open(os.path.join(HERE, "config"), encoding="utf-8") as f:
+        for line in f:
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            verb, _, arg = line.partition(" ")
+            if verb == "exclude":
+                exclude[arg.strip()] = True
+            elif verb == "drop":
+                drop.append(arg.strip())
+            elif verb == "attach":
+                agent, skill = arg.split()
+                attach.setdefault(skill, []).append(agent)
+            else:
+                die(f"config: unknown line {line!r}")
+    return exclude, drop, attach
+
+
+def read_forbidden():
+    pats = []
+    with open(os.path.join(HERE, "forbidden"), encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line and not line.startswith("#"):
+                pats.append(re.compile(line))
+    return pats
+
+
+def read_rewrites():
+    """rewrites.md: '## <skill>/<path>' (or '## *' for every file) headings, then <<< find === replace >>> blocks."""
+    rules = {}
+    key = None
+    with open(os.path.join(HERE, "rewrites.md"), encoding="utf-8") as f:
+        text = f.read()
+    for m in re.finditer(r"^## (\S+)$|^<<<\n(.*?)\n===\n(.*?)\n?>>>$", text, re.M | re.S):
+        if m.group(1):
+            key = m.group(1)
+            continue
+        if key is None:
+            die("rewrites.md: a block before any '## <skill>/<path>' heading")
+        rules.setdefault(key, []).append((m.group(2), m.group(3)))
+    return rules
+
+
+def read_reviewed():
+    reviewed = {}
+    path = os.path.join(HERE, "overrides", "REVIEWED")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    digest, rel = line.split(None, 1)
+                    reviewed[rel] = digest
+    return reviewed
+
+
+def frontmatter(text):
+    if not text.startswith("---\n"):
+        return {}, text
+    end = text.index("\n---\n", 4)
+    head, body = text[4:end], text[end + 5 :]
+    meta, key, folded = {}, None, []
+    for line in head.splitlines():
+        m = re.match(r"^([a-z][\w-]*):\s*(.*)$", line)
+        if m and not line.startswith(" "):
+            if key and folded:
+                meta[key] = " ".join(folded)
+            key, value, folded = m.group(1), m.group(2), []
+            if value in (">-", ">", "|", "|-"):
+                folded = []
+                meta[key] = ""
+            elif value.startswith('"'):
+                meta[key] = json.loads(value)
+            else:
+                meta[key] = value.strip("'")
+        elif key and line.startswith(" "):
+            folded.append(line.strip())
+    if key and folded:
+        meta[key] = " ".join(folded)
+    return meta, body.lstrip("\n")
+
+
+def yaml_str(s):
+    return json.dumps(s, ensure_ascii=False)
+
+
+def link_rewrites(text, names):
+    alt = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+    # ../<name>/... and skills/<name>/SKILL.md become the linked folder.
+    text = re.sub(r"\.\./(" + alt + r")/", lambda m: f"{SKILLS_HOME}/{snake(m.group(1))}/", text)
+    # **name** (a skill reference) becomes a link Muse can open.
+    text = re.sub(
+        r"\*\*(" + alt + r")\*\*",
+        lambda m: f"[{m.group(1)}]({SKILLS_HOME}/{snake(m.group(1))}/SKILL.md)",
+        text,
+    )
+    # "the **x** principle skill" names the leaf principle-x.
+    text = re.sub(
+        r"\*\*([a-z][a-z-]+)\*\* principle skill",
+        lambda m: f"[principle-{m.group(1)}]({SKILLS_HOME}/principle_{snake(m.group(1))}/SKILL.md) skill"
+        if f"principle-{m.group(1)}" in names
+        else m.group(0),
+        text,
+    )
+    # A slash command for a pstack skill becomes its name.
+    text = re.sub(r"(?<![\w/.~-])/(" + alt + r")\b(?!/)", r"\1", text)
+    return text
+
+
+def rewrite_md(skill, rel, text, rules, used, names):
+    for key in (f"{skill}/{rel}", "*"):
+        for find, replace in rules.get(key, []):
+            if find in text:
+                text = text.replace(find, replace)
+                used.add((key, find))
+    text = link_rewrites(text, names)
+    return "\n".join(line.rstrip() for line in text.splitlines()) + "\n"
+
+
+def dropped(rel_from_skills, drop):
+    return any(re.fullmatch(p.replace("*", "[^/]+") + r"(/.*)?", rel_from_skills) for p in drop)
+
+
+def build(skill, src, names, rules, reviewed, drop, used, agents):
+    """Returns (files: {rel: bytes}, problems: [str])."""
+    files, problems = {}, []
+    meta = {}
+    # An agent type the skill spawns becomes a brief its children read.
+    for agent in agents:
+        path = os.path.join(src, "..", "..", "agents", f"{agent}.md")
+        if not os.path.exists(path):
+            problems.append(f"agents/{agent}.md is gone upstream")
+            continue
+        _, text = frontmatter(open(path, encoding="utf-8").read())
+        rel = f"references/{agent}.md"
+        files[rel] = rewrite_md(skill, rel, text, rules, used, names).encode()
+    for root, dirs, fnames in os.walk(src):
+        dirs.sort()
+        for fname in sorted(fnames):
+            path = os.path.join(root, fname)
+            rel = os.path.relpath(path, src)
+            if dropped(f"{skill}/{rel}", drop):
+                continue
+            override = os.path.join(HERE, "overrides", skill, rel)
+            key = f"{skill}/{rel}"
+            if os.path.exists(override):
+                if reviewed.get(key) != sha256(path):
+                    problems.append(f"{key} changed upstream since its override was reviewed")
+                with open(override, encoding="utf-8") as f:
+                    text = f.read()
+                if rel == "SKILL.md":
+                    meta, _ = frontmatter(open(path, encoding="utf-8").read())
+                files[rel] = text.encode()
+                continue
+            if not fname.endswith(".md"):
+                with open(path, "rb") as f:
+                    files[rel] = f.read()
+                continue
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            if rel == "SKILL.md":
+                meta, text = frontmatter(text)
+            text = rewrite_md(skill, rel, text, rules, used, names)
+            if rel == "SKILL.md" and "## Available connectors" not in text:
+                text = text.rstrip("\n") + "\n" + CONNECTORS
+            files[rel] = text.encode()
+    body = files["SKILL.md"].decode()
+    title = re.search(r"^# (.+)$", body, re.M)
+    if not title:
+        # A Muse skill opens with its title; some upstream skills are one paragraph.
+        body = f"# {skill.replace('-', ' ').title()}\n\n{body}"
+        files["SKILL.md"] = body.encode()
+        title = re.search(r"^# (.+)$", body, re.M)
+    desc = rewrite_md(skill, "description", meta.get("description", ""), rules, used, names).strip()
+    if not desc:
+        problems.append(f"{skill}/SKILL.md has no description")
+    files["skill.yaml"] = (
+        f"# Generated by pstack-muse from cursor/plugins pstack/skills/{skill}.\n"
+        "# Edit rewrites.md, overrides/ or config and regenerate, never this file.\n"
+        f"name: {yaml_str(snake(skill))}\n"
+        f"title: {yaml_str(title.group(1).strip() if title else skill)}\n"
+        f"description: {yaml_str(desc)}\n"
+        'category: "Work and knowledge"\n'
+        "include_in_prompt: false\n"
+    ).encode()
+    return files, problems
+
+
+def dangling_links(files):
+    """Relative markdown links and playbooks/ paths that point at no generated file."""
+    hits = []
+    for rel, data in sorted(files.items()):
+        if not rel.endswith(".md"):
+            continue
+        text = data.decode(errors="replace")
+        targets = [(t, True) for t in re.findall(r"\]\(((?![a-z]+:|/|~|#)[^)\s#]+)", text)]
+        # Prose names a playbook from the skill's folder, as `playbooks/x.md`.
+        targets += [(t, t.startswith("../")) for t in re.findall(r"`((?:\.\./)?playbooks/[a-z0-9-]+\.md)`", text)]
+        for t, relative in targets:
+            path = os.path.normpath(os.path.join(os.path.dirname(rel), t) if relative else t)
+            if path not in files and not any(f.startswith(path.rstrip("/") + "/") for f in files):
+                hits.append(f"{rel}: link to {t}, which is not generated")
+    return hits
+
+
+def forbidden_hits(files, pats):
+    hits = []
+    for rel, data in sorted(files.items()):
+        if not (rel.endswith(".md") or rel == "skill.yaml"):
+            continue
+        for n, line in enumerate(data.decode(errors="replace").splitlines(), 1):
+            if rel == "skill.yaml" and line.startswith("#"):
+                continue
+            for p in pats:
+                m = p.search(line)
+                if m:
+                    hits.append(f"{rel}:{n}: {m.group(0)!r}")
+    return hits
+
+
+def write_skill(out, name, files):
+    dest = os.path.join(out, name)
+    tmp = dest + ".tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    for rel, data in files.items():
+        path = os.path.join(tmp, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+    shutil.rmtree(dest, ignore_errors=True)
+    os.rename(tmp, dest)
+
+
+REQUIRED = ("name", "title", "description", "category", "include_in_prompt")
+
+
+def check(out):
+    pats, problems = read_forbidden(), []
+    skills = sorted(d for d in os.listdir(out) if os.path.isdir(os.path.join(out, d)))
+    if not skills:
+        problems.append(f"{out}: no skills")
+    for name in skills:
+        files = {}
+        for root, _, fnames in os.walk(os.path.join(out, name)):
+            for fname in fnames:
+                path = os.path.join(root, fname)
+                with open(path, "rb") as f:
+                    files[os.path.relpath(path, os.path.join(out, name))] = f.read()
+        if "skill.yaml" not in files or "SKILL.md" not in files:
+            problems.append(f"{name}: needs skill.yaml beside SKILL.md")
+            continue
+        meta = dict(re.findall(r"^([a-z_]+): (.+)$", files["skill.yaml"].decode(), re.M))
+        for key in REQUIRED:
+            if key not in meta:
+                problems.append(f"{name}/skill.yaml: no {key}")
+        if meta.get("name", "").strip('"') != name:
+            problems.append(f"{name}/skill.yaml: name {meta.get('name')} is not the folder name")
+        if not re.fullmatch(r"[a-z0-9_]+", name):
+            problems.append(f"{name}: a Muse skill name is lowercase letters, digits and underscores")
+        body = files["SKILL.md"].decode()
+        if body.startswith("---"):
+            problems.append(f"{name}/SKILL.md: Muse skills carry no frontmatter")
+        if not body.startswith("# "):
+            problems.append(f"{name}/SKILL.md: does not open with a '# ' title")
+        problems += [f"{name}/{h}" for h in forbidden_hits(files, pats) + dangling_links(files)]
+    for p in problems:
+        print(p)
+    return 1 if problems else 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ["--check"]:
+        sys.exit(check(os.path.abspath(args[1]) if len(args) > 1 else os.path.join(HERE, "skills")))
+    strict = "--strict" in args
+    args = [a for a in args if a != "--strict"]
+    out = os.path.join(HERE, "skills")
+    if "--out" in args:
+        i = args.index("--out")
+        out = os.path.abspath(args[i + 1])
+        del args[i : i + 2]
+    if len(args) != 1:
+        die("usage: ./generate <cursor/plugins checkout> [--out <dir>] [--strict]")
+    checkout = os.path.abspath(args[0])
+    src_root = os.path.join(checkout, "pstack", "skills")
+    if not os.path.isdir(src_root):
+        die(f"{src_root} is not a directory")
+    exclude, drop, attach = read_config()
+    pats, rules, reviewed = read_forbidden(), read_rewrites(), read_reviewed()
+    upstream = sorted(d for d in os.listdir(src_root) if os.path.isfile(os.path.join(src_root, d, "SKILL.md")))
+    names = set(upstream)
+    os.makedirs(out, exist_ok=True)
+    used, held, made = set(), [], []
+    for skill in upstream:
+        if skill in exclude:
+            continue
+        files, problems = build(
+            skill, os.path.join(src_root, skill), names, rules, reviewed, drop, used, attach.get(skill, [])
+        )
+        problems += forbidden_hits(files, pats) + dangling_links(files)
+        if problems:
+            kept = "keeping the previous version" if os.path.isdir(os.path.join(out, snake(skill))) else "not generated"
+            held.append(skill)
+            print(f"hold {skill} ({kept}):")
+            for p in problems:
+                print(f"  {p}")
+            continue
+        write_skill(out, snake(skill), files)
+        made.append(snake(skill))
+    wanted = {snake(s) for s in upstream if s not in exclude}
+    for d in sorted(os.listdir(out)):
+        if os.path.isdir(os.path.join(out, d)) and d not in wanted:
+            shutil.rmtree(os.path.join(out, d))
+            print(f"remove {d} (gone upstream or excluded)")
+    for key, blocks in sorted(rules.items()):
+        for find, _ in blocks:
+            skill = key.split("/", 1)[0]
+            if (key, find) not in used and skill not in exclude and (skill in names or key == "*"):
+                print(f"unused rewrite in {key}: {find.splitlines()[0][:70]!r}")
+    version = json.load(open(os.path.join(checkout, "pstack", "plugin.json"))).get("version", "?")
+    try:
+        commit = subprocess.run(
+            ["git", "-C", checkout, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = "unknown"
+    with open(os.path.join(os.path.dirname(out), "upstream"), "w", encoding="utf-8") as f:
+        f.write(f"repository cursor/plugins\nversion {version}\ncommit {commit}\n")
+    print(f"generated {len(made)} skills from pstack {version}, held {len(held)}")
+    if strict and held:
+        sys.exit(1)
+
+
+main()

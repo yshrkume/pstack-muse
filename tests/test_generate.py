@@ -1,0 +1,155 @@
+"""Tests for ./generate and ./link. Run: python3 -m unittest discover -s tests"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def run(*args, cwd=None, env=None):
+    return subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True)
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def skill(name, description, body):
+    return f"---\nname: {name}\ndescription: {description}\n---\n\n{body}"
+
+
+class CommittedSkills(unittest.TestCase):
+    def test_committed_skills_pass_the_contract(self):
+        r = run(sys.executable, os.path.join(ROOT, "generate"), "--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_contract_catches_a_claude_tool_put_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = os.path.join(tmp, "skills")
+            shutil.copytree(os.path.join(ROOT, "skills"), broken)
+            with open(os.path.join(broken, "interrogate", "SKILL.md"), "a", encoding="utf-8") as f:
+                f.write("Track the steps with `TodoWrite`.\n")
+            r = run(sys.executable, os.path.join(ROOT, "generate"), "--check", broken)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("interrogate/SKILL.md", r.stdout + r.stderr)
+
+    def test_contract_catches_one_persons_machine(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = os.path.join(tmp, "skills")
+            shutil.copytree(os.path.join(ROOT, "skills"), broken)
+            with open(os.path.join(broken, "arena", "SKILL.md"), "a", encoding="utf-8") as f:
+                f.write("Run `~/.local/bin/my-tool` from /home/me.\n")
+            r = run(sys.executable, os.path.join(ROOT, "generate"), "--check", broken)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("arena/SKILL.md", r.stdout + r.stderr)
+
+
+class Generator(unittest.TestCase):
+    """The generator on a stand-in upstream, with its own rules."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.gen = os.path.join(self.tmp, "gen")
+        self.up = os.path.join(self.tmp, "up")
+        os.makedirs(os.path.join(self.gen, "overrides", "overridden"))
+        for f in ("generate", "forbidden"):
+            shutil.copy(os.path.join(ROOT, f), self.gen)
+        sk = os.path.join(self.up, "pstack", "skills")
+        write(os.path.join(self.up, "pstack", "plugin.json"), json.dumps({"version": "9.9.9"}))
+        write(f"{sk}/clean-one/SKILL.md",
+              skill("clean-one", '"Do a clean thing. Use for /clean-one."', "# Clean One\n\nRead the **fixed** skill.\n"))
+        write(f"{sk}/dirty/SKILL.md", skill("dirty", "Dirty.", "# Dirty\n\nOpen a todolist with `TodoWrite`.\n"))
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent.\n"))
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nVersion one.\n"))
+        write(f"{sk}/overridden/SKILL.md", skill("overridden", "Over.", "# Over\n\nUse the `Agent` tool.\n"))
+        write(f"{sk}/never/SKILL.md", skill("never", "Never.", "# Never\n\nFine text.\n"))
+        write(f"{self.gen}/rewrites.md",
+              "## fixed/SKILL.md\n<<<\nSpawn a `Task` subagent.\n===\nStart a child with `subagent.spawn`.\n>>>\n")
+        write(f"{self.gen}/config", "exclude never # a reason\n")
+        write(f"{self.gen}/overrides/overridden/SKILL.md", "# Over\n\n- Start a child with `subagent.spawn`.\n")
+        digest = hashlib.sha256(open(f"{sk}/overridden/SKILL.md", "rb").read()).hexdigest()
+        write(f"{self.gen}/overrides/REVIEWED", f"{digest} overridden/SKILL.md\n")
+        self.out = os.path.join(self.gen, "skills")
+
+    def generate(self, *extra):
+        return run(sys.executable, os.path.join(self.gen, "generate"), *extra, self.up)
+
+    def test_first_release(self):
+        r = self.generate()
+        log = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, log)
+        body = read(f"{self.out}/clean_one/SKILL.md")
+        self.assertEqual(body.splitlines()[0], "# Clean One", "frontmatter was not dropped")
+        yaml = read(f"{self.out}/clean_one/skill.yaml")
+        self.assertIn('name: "clean_one"\n', yaml)
+        self.assertIn('description: "Do a clean thing. Use for clean-one."\n', yaml)
+        self.assertIn("[fixed](~/workspace/custom-skills/fixed/SKILL.md)", body)
+        self.assertIn("## Available connectors", body)
+        self.assertIn("subagent.spawn", read(f"{self.out}/fixed/SKILL.md"), "the rewrite was not applied")
+        self.assertFalse(os.path.exists(f"{self.out}/dirty"))
+        self.assertIn("hold dirty (not generated)", log)
+        self.assertFalse(os.path.exists(f"{self.out}/never"), "an excluded skill was generated")
+        self.assertIn("subagent.spawn", read(f"{self.out}/overridden/SKILL.md"), "the override was not used")
+        self.assertIn("version 9.9.9\n", read(os.path.join(self.gen, "upstream")))
+        self.assertEqual(self.generate("--strict").returncode, 1, "--strict passed with a held skill")
+
+    def test_next_release_keeps_what_works(self):
+        self.assertEqual(self.generate().returncode, 0)
+        sk = os.path.join(self.up, "pstack", "skills")
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nVersion two asks with `AskUserQuestion`.\n"))
+        with open(f"{sk}/overridden/SKILL.md", "a", encoding="utf-8") as f:
+            f.write("Now with more.\n")
+        shutil.rmtree(f"{sk}/clean-one")
+        r = self.generate()
+        log = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, log)
+        self.assertIn("Version one.", read(f"{self.out}/kept/SKILL.md"))
+        self.assertIn("hold kept (keeping the previous version)", log)
+        self.assertIn("overridden/SKILL.md changed upstream since its override was reviewed", log)
+        self.assertFalse(os.path.exists(f"{self.out}/clean_one"), "a skill gone upstream kept its folder")
+
+
+class Link(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.repo = os.path.join(os.path.realpath(self.tmp), "repo")
+        os.makedirs(os.path.join(self.repo, "skills"))
+        shutil.copy(os.path.join(ROOT, "link"), self.repo)
+        for name in ("alpha", "beta"):
+            write(os.path.join(self.repo, "skills", name, "SKILL.md"), f"# {name}\n")
+        self.dest = os.path.join(self.tmp, "custom-skills")
+
+    def link(self):
+        return run("sh", os.path.join(self.repo, "link"), self.dest)
+
+    def test_links_prunes_and_keeps_the_users_own(self):
+        os.makedirs(os.path.join(self.dest, "beta"))
+        write(os.path.join(self.dest, "beta", "SKILL.md"), "# my own beta\n")
+        r = self.link()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(os.readlink(os.path.join(self.dest, "alpha")), os.path.join(self.repo, "skills", "alpha"))
+        self.assertEqual(read(os.path.join(self.dest, "beta", "SKILL.md")), "# my own beta\n")
+        self.assertIn("beta", r.stderr)
+        shutil.rmtree(os.path.join(self.repo, "skills", "alpha"))
+        os.symlink("/elsewhere", os.path.join(self.dest, "other"))
+        self.assertEqual(self.link().returncode, 0)
+        self.assertFalse(os.path.lexists(os.path.join(self.dest, "alpha")), "a skill gone from the repo kept its link")
+        self.assertTrue(os.path.islink(os.path.join(self.dest, "other")), "a link not into this repo was removed")
+
+
+if __name__ == "__main__":
+    unittest.main()
