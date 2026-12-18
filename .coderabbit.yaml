@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# skills/ is what ./generate makes, so reviews look at the rules that make it.
+# CodeRabbit is not a required check: only `check` gates a merge, so Renovate's
+# pull requests still merge on their own.
+language: en-US
+reviews:
+  profile: chill
+  poem: false
+  path_filters:
+    - "!skills/**"
+  path_instructions:
+    - path: "generate"
+      instructions: >-
+        Python standard library only. It turns cursor/plugins pstack/skills/<name>/ into
+        skills/<snake_name>/{skill.yaml,SKILL.md}. A skill that still matches `forbidden`
+        must be held at its previous version, never shipped. Check that file modes, links
+        between skills and the upstream file stay correct.
+    - path: "rewrites.md"
+      instructions: >-
+        Each block is an exact-text find and replace on upstream pstack text. The
+        replacement may name Muse's own tools, such as subagent.spawn, muse.exec,
+        todo.write, cron.add, muse.skill_search or chat.read_messages, and no Claude Code
+        or Cursor tool, model or path. It must not describe one person's machine; skills
+        point at ~/TOOLS.md and ~/AGENTS.md.
+    - path: "forbidden"
+      instructions: >-
+        One Python regex per line. A pattern that is too broad holds skills that are fine;
+        one that is too narrow lets a Claude Code or Cursor term ship. Say which.
+    - path: "overrides/**"
+      instructions: >-
+        Hand-written replacements for upstream files. overrides/REVIEWED must hold the
+        sha256 of the upstream file each one was written against.
+    - path: "config"
+      instructions: "Every exclude and drop line needs its reason after the #."
+    - path: ".github/workflows/**"
+      instructions: >-
+        regenerate.yml pushes with GITHUB_TOKEN and approves the held check run on its own
+        commit. Flag anything that lets a workflow trigger itself, skips `check`, or writes
+        to main without a pull request.
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_usernames:
+      - "renovate[bot]"
+chat:
+  auto_reply: true
