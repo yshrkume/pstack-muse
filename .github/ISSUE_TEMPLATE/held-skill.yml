@@ -1,0 +1,30 @@
+name: A skill is held
+description: ./generate held a skill, so its previous version stays or a new skill is not shipped.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        The regenerate workflow opens its own issue for a hold in a release. Use this form for a
+        hold you saw when you ran ./generate yourself.
+  - type: input
+    id: version
+    attributes:
+      label: pstack version
+      description: The release you generated from.
+      placeholder: "0.15.52"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: generate output
+      description: The `hold <skill>` lines and the lines indented under them.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: Suggested fix
+      description: A rewrite for rewrites.md, an override, or a change to forbidden, if you have one.
