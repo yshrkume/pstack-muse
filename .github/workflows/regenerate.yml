@@ -6,8 +6,8 @@ name: regenerate
 # GitHub holds the pull_request run of check for a push made with GITHUB_TOKEN as
 # "action_required", so the job approves that run. Renovate turns on GitHub's
 # auto-merge, which merges the pull request once check passes on the new head.
-# A held skill fails check, which runs generate --strict, so the pull request stays
-# open. renovate.json ignores this job's commits, so Renovate still rebases the
+# A held skill or a rewrite that matches nothing fails check, which runs
+# generate --strict, so the pull request stays open. renovate.json ignores this job's commits, so Renovate still rebases the
 # branch after a fix lands on main, and this job runs again.
 
 on:
@@ -35,7 +35,7 @@ jobs:
         run: |
           ./generate "$RUNNER_TEMP/plugins" 2>&1 | tee "$RUNNER_TEMP/generate.log"
           echo "version=$(awk '$1 == "version" {print $2}' upstream)" >> "$GITHUB_OUTPUT"
-          if grep -q '^hold ' "$RUNNER_TEMP/generate.log"; then echo "held=true" >> "$GITHUB_OUTPUT"; else echo "held=false" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(hold|unused rewrite) ' "$RUNNER_TEMP/generate.log"; then echo "held=true" >> "$GITHUB_OUTPUT"; else echo "held=false" >> "$GITHUB_OUTPUT"; fi
       - name: Test
         run: python3 -m unittest discover -s tests -v
       - name: Commit and push
@@ -68,21 +68,21 @@ jobs:
             fi
           done
           echo "no held check run for $SHA"
-      - name: Report held skills
+      - name: Report held skills and unused rewrites
         if: steps.generate.outputs.held == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.generate.outputs.version }}
         run: |
           {
-            echo "pstack $VERSION was generated, but these skills were held at their previous version (or not shipped when new)."
-            echo "Fix each with a rewrite in rewrites.md or an override, then regenerate."
+            echo "pstack $VERSION was generated, but some skills were held at their previous version (or not shipped when new), or some rewrites matched nothing."
+            echo "Fix a held skill with a rewrite in rewrites.md or an override. Reword an unused rewrite against the new upstream text, and check that the sentences around it still agree with it. Then regenerate."
             echo
             echo '```'
-            sed -n '/^hold /,/^[^ ]/p' "$RUNNER_TEMP/generate.log"
+            grep -E '^(hold |  |unused rewrite )' "$RUNNER_TEMP/generate.log"
             echo '```'
           } > "$RUNNER_TEMP/body.md"
-          title="pstack $VERSION: held skills"
+          title="pstack $VERSION: held skills or unused rewrites"
           if [ -n "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then exit 0; fi
           gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
       - name: Report a failure
