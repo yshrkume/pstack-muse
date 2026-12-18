@@ -8,7 +8,7 @@ If the scope is ambiguous, state your interpretation and explore. The user can r
 
 Start one child with `subagent.spawn` that explores and explains in one pass, and say in its message that it must not change files. Give it the user's question and this brief:
 
-> You are writing an architectural explanation for a senior engineer. Explore the codebase and write an explanation that a senior engineer unfamiliar with this area could read and walk away with a solid mental model. They should understand the architecture well enough to start working in it confidently. You have read-only access to the codebase.
+> You are writing an architectural explanation for a senior engineer. Explore the codebase and write an explanation that a senior engineer unfamiliar with this area could read and walk away with a solid mental model. They should understand the architecture well enough to start working in it confidently. Treat the codebase as read-only and change no file.
 
 ## 2. Present
 

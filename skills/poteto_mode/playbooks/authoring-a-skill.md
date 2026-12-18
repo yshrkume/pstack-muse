@@ -3,7 +3,7 @@
 **You own the skill's voice.**
 
 1. Write the skill from `/opt/muse/skills/custom-connector-setup/templates/skill/`, with `skill.yaml` beside a `SKILL.md` that has no frontmatter. Search with `muse.skill_search` first.
-2. Validate the skill: frontmatter has `name` and `description`, referenced files exist, cross-skill links resolve.
+2. Validate the skill: `skill.yaml` has `name` and `description`, `SKILL.md` has no frontmatter, referenced files exist, cross-skill links resolve.
 3. Test cases if structural. Skip if subjective.
 4. Run **Opening a PR**.
 

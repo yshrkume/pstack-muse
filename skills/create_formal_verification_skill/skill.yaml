@@ -2,6 +2,6 @@
 # Edit rewrites.md, overrides/ or config and regenerate, never this file.
 name: "create_formal_verification_skill"
 title: "Create a formal verification skill"
-description: "Generate a project-local skill that formally verifies the code where a bug costs the most and tests reach the least, in any language, with whichever verification tool fits. Use for create-formal-verification-skill, \"model-check this race\", \"prove this invariant\", or when concurrency, retries, state machines, parsers, or unsafe code need more than tests."
+description: "Generate a skill that formally verifies the code where a bug costs the most and tests reach the least, in any language, with whichever verification tool fits. Use for create_formal_verification_skill, \"model-check this race\", \"prove this invariant\", or when concurrency, retries, state machines, parsers, or unsafe code need more than tests."
 category: "Work and knowledge"
 include_in_prompt: false

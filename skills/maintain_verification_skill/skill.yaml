@@ -2,6 +2,6 @@
 # Edit rewrites.md, overrides/ or config and regenerate, never this file.
 name: "maintain_verification_skill"
 title: "Maintain a verification skill"
-description: "Periodic pass that keeps a project's verification skill and feature map honest: parallel source readers per feature, one live session driving every feature, at most one PR of proven corrections. Use for maintain-verification-skill or \"audit the verify skill\"."
+description: "Periodic pass that keeps a project's verification skill and feature map honest: parallel source readers per feature, one live session driving every feature, at most one pass of proven corrections, saved in the skill folder. Use for maintain_verification_skill or \"audit the verify skill\"."
 category: "Work and knowledge"
 include_in_prompt: false

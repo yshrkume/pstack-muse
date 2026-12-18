@@ -55,6 +55,28 @@ class CommittedSkills(unittest.TestCase):
             self.assertEqual(r.returncode, 1)
             self.assertIn("arena/SKILL.md", r.stdout + r.stderr)
 
+    def test_contract_catches_an_upstream_sentence_a_rewrite_left_behind(self):
+        # Each is an upstream sentence that sat beside a Muse rewrite and still assumed the Cursor layout.
+        leftovers = {
+            "frontmatter": "2. Validate the skill: frontmatter has `name` and `description`.",
+            "public repository": "Report a fix as an issue or pull request at https://github.com/owner/repo.",
+            "project-local": "This skill generates a project-local skill.",
+            "Cursor built-in": "Use `create-skill` alone, no mining required.",
+            "dropped playbook": "Opening a PR does not start a babysit.",
+            "renamed heading": "Push back if the premise is wrong (see Autonomy).",
+            "model choice": "Spawn parallel subagents on a fast, cheap model, each taking a slice.",
+            "excluded skill": "Run [setup-pstack](~/workspace/custom-skills/setup_pstack/SKILL.md) first.",
+        }
+        for kind, sentence in leftovers.items():
+            with self.subTest(kind), tempfile.TemporaryDirectory() as tmp:
+                broken = os.path.join(tmp, "skills")
+                shutil.copytree(os.path.join(ROOT, "skills"), broken)
+                with open(os.path.join(broken, "reflect", "SKILL.md"), "a", encoding="utf-8") as f:
+                    f.write(sentence + "\n")
+                r = run(sys.executable, os.path.join(ROOT, "generate"), "--check", broken)
+                self.assertEqual(r.returncode, 1, f"{kind} passed the contract")
+                self.assertIn("reflect/SKILL.md", r.stdout + r.stderr)
+
 
 class Generator(unittest.TestCase):
     """The generator on a stand-in upstream, with its own rules."""
@@ -95,7 +117,7 @@ class Generator(unittest.TestCase):
         self.assertEqual(body.splitlines()[0], "# Clean One", "frontmatter was not dropped")
         yaml = read(f"{self.out}/clean_one/skill.yaml")
         self.assertIn('name: "clean_one"\n', yaml)
-        self.assertIn('description: "Do a clean thing. Use for clean-one."\n', yaml)
+        self.assertIn('description: "Do a clean thing. Use for clean_one."\n', yaml, "a slash command kept a name skill_search cannot find")
         self.assertIn("[fixed](~/workspace/custom-skills/fixed/SKILL.md)", body)
         self.assertIn("## Available connectors", body)
         self.assertIn("subagent.spawn", read(f"{self.out}/fixed/SKILL.md"), "the rewrite was not applied")
@@ -105,6 +127,22 @@ class Generator(unittest.TestCase):
         self.assertIn("subagent.spawn", read(f"{self.out}/overridden/SKILL.md"), "the override was not used")
         self.assertIn("version 9.9.9\n", read(os.path.join(self.gen, "upstream")))
         self.assertEqual(self.generate("--strict").returncode, 1, "--strict passed with a held skill")
+
+    def test_strict_fails_on_a_rewrite_that_no_longer_applies(self):
+        shutil.rmtree(os.path.join(self.up, "pstack", "skills", "dirty"))
+        self.assertEqual(self.generate("--strict").returncode, 0)
+        with open(f"{self.gen}/rewrites.md", "a", encoding="utf-8") as f:
+            f.write("\n## kept/SKILL.md\n<<<\nText upstream reworded.\n===\nMuse text.\n>>>\n")
+        r = self.generate("--strict")
+        self.assertEqual(r.returncode, 1, "--strict passed with a rewrite that matched nothing")
+        self.assertIn("unused rewrite in kept/SKILL.md", r.stdout)
+
+    def test_a_link_to_an_excluded_skill_is_held(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nRun the **never** skill first.\n"))
+        r = self.generate()
+        self.assertIn("hold kept (not generated)", r.stdout)
+        self.assertIn("custom-skills/never/, which is not a generated skill", r.stdout)
 
     def test_helper_scripts_keep_the_executable_bit(self):
         sk = os.path.join(self.up, "pstack", "skills")

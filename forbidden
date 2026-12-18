@@ -23,3 +23,17 @@ cursor\.(sh|com)
 ~/dotfiles
 /home/[a-z]
 /Users/[a-z]
+# Upstream words that a partial rewrite left beside Muse text. Each one marks a
+# sentence that still assumes the Cursor layout the rewrite took out.
+# A Muse SKILL.md carries no frontmatter; its name and description live in skill.yaml.
+(?<!no )\bfrontmatter\b
+# A Muse custom skill lives in ~/workspace/custom-skills/, not in a project.
+\bproject-local\b
+# Cursor's skill authoring built-in.
+\bcreate-skill\b
+# Playbooks and poteto-mode headings that the Muse build drops or renames.
+\b[Bb]abysit|\(Non-negotiables\)|\(see Autonomy\)|\bPrinciples section\b
+# Muse cannot pick a child's model; another vendor comes only from a seat.
+\b(subagents?|child(ren)?) on (a|another)\b[^.]*\bmodel\b|\bjudge model\b|\bfast, cheap model\b
+# Muse runs with the user's private context, so it never writes to a public repository itself.
+\b(issue|pull request)s? at https://github\.com/

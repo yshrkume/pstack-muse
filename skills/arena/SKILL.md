@@ -8,7 +8,7 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Pick the runners. A `subagent.spawn` child always runs your own model, so other vendors come from seats, the commands your `~/TOOLS.md` names for running another vendor's coding agent: one runner with `subagent.spawn` and one per seat, each writing only in its own folder. With no seat, run `subagent.spawn` runners only and say that every runner shares your model. If a seat fails to start, drop it, keep at least two runners, and say so. Spawn more for multiple design directions, and repeat one seat when the work is generation-bound, not judgment-sensitive.
+3. Pick the runners. A `subagent.spawn` child always runs your own model, so other vendors come from seats, the commands your `~/TOOLS.md` names for running another vendor's coding agent: one runner with `subagent.spawn` and one per seat that may write, each writing only in its own folder. With no seat, run at least two `subagent.spawn` runners and say that every runner shares your model. If a seat fails to start, drop it, keep at least two runners, and say so. Spawn more for multiple design directions, and repeat one runner when the work is generation-bound, not judgment-sensitive.
 4. Give each candidate its own output location under `~/workspace` (a git worktree where possible, otherwise `~/workspace/arena-<slug>/candidate-<n>/`, never `/tmp`), per the [principle-separate-before-serializing-shared-state](~/workspace/custom-skills/principle_separate_before_serializing_shared_state/SKILL.md) skill.
 
 ## Phase B: Fan out
@@ -19,7 +19,7 @@ If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After all Phase B candidates complete, start one judge that must not change files, from a seat of another vendor than the one that wrote the base you favor, run read-only. The judge is never your own model. If no seat starts, skip the judge and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
+After all Phase B candidates complete, start one judge that must not change files, from a seat of another vendor than your own model, run read-only. The judge is never your own model. If no such seat starts, skip the judge and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
 
 ## Phase D: Pick a base
 

@@ -1,6 +1,6 @@
 # Automate me
 
-A guided flow for turning the user's working conventions into a skill agents will follow. The output is one `-mode` skill tailored to them (e.g. `jay-mode`, `priya-mode`).
+A guided flow for turning the user's working conventions into a skill agents will follow. The output is one `-mode` skill tailored to them (e.g. `jay_mode`, `priya_mode`).
 
 This skill orchestrates three others: an inline mining pass (see step 1), the Muse skill template at `/opt/muse/skills/custom-connector-setup/templates/skill/` (authoring), and the [unslop](~/workspace/custom-skills/unslop/SKILL.md) skill (prose discipline). It sequences them. It doesn't replace them.
 
@@ -14,7 +14,7 @@ Search with `muse.skill_search` and look in `~/workspace/custom-skills/*_mode/` 
 - Start fresh (rare, ask why before doing it)
 
 Update mode changes the rest of the flow:
-- Step 1 mines only history since the skill was last edited (`git log -1 --format=%cI <path>`).
+- Step 1 mines only history since the skill was last edited (the modification time of its `SKILL.md`, or `git log -1 --format=%cI <path>` when its folder is under git).
 - Step 2 asks what's changed or missing, not what to capture from zero.
 - Step 4 edits the existing file in place. Preserve sections the user hasn't contradicted. Revise ones with new evidence. Add new sections only for genuinely new rules.
 
@@ -22,7 +22,7 @@ Update mode changes the rest of the flow:
 
 Read past conversations with `chat.read_messages`, or `muse.db` for a wide sweep. Never scan other agents' folders under `~/agents/`.
 
-Survey recent agent conversations within that scope for recurring patterns. Run multiple parallel subagents across slices of history (e.g. last 2-4 weeks, split into 3 slices so each has enough material). Each slice mining subagent reads transcripts from the workspace-scoped path the parent provides, looks for the signals below, and returns a short structured list of patterns it saw with evidence pointers. Default signals worth hunting:
+Survey recent agent conversations within that scope for recurring patterns. Run multiple parallel subagents across slices of history (e.g. last 2-4 weeks, split into 3 slices so each has enough material). Each slice mining child reads only the conversations the parent lists in its message, looks for the signals below, and returns a short structured list of patterns it saw with evidence pointers. Default signals worth hunting:
 
 - Response preferences (length, tone, format, "dumb it down" corrections)
 - Delegation habits (subagents, models, specialized workflows, parallelism)
@@ -63,6 +63,7 @@ Author the skill from `/opt/muse/skills/custom-connector-setup/templates/skill/`
 - Path: `~/workspace/custom-skills/<handle>_mode/SKILL.md` beside its `skill.yaml`, or the existing mode skill's folder.
 - Handle: the user's first name or chosen identifier.
 - `skill.yaml` `description`: trigger on their name + "<handle> mode" + "work in their style", not on generic keywords like "write code" or "review PR".
+- `skill.yaml` formatting: keep `description` as one YAML scalar. Quote it or use `description: >-` with indented continuation lines when punctuation or wrapping requires it.
 - `skill.yaml` `include_in_prompt: false` by default. Set it to true only if the user explicitly wants their mode in every conversation.
 
 ### 5. Iterate on prose
@@ -73,7 +74,7 @@ Show the draft to the user and take feedback. Expect multiple iterations. Cut ru
 
 ### 6. Land it
 
-Work in a worktree off main. Commit and open a PR. Don't push to main directly.
+Save the skill in `~/workspace/custom-skills/` and confirm that `muse.skill_search` finds it. Commit and open a pull request only when that folder is under git, and only where and how your `~/AGENTS.md` allows.
 
 ## Guardrails
 
@@ -86,13 +87,13 @@ Work in a worktree off main. Commit and open a PR. Don't push to main directly.
 
 ## Evaluation
 
-A `-mode` skill is subjective output. A `create-skill`-style test/iterate benchmark loop isn't useful here. Vibe-check with the user: does it read like them? Did it miss anything? Then ship.
+A `-mode` skill is subjective output. A test/iterate benchmark loop isn't useful here. Vibe-check with the user: does it read like them? Did it miss anything? Then ship.
 
 Run a description-optimization loop only if the skill's trigger accuracy turns out to be a problem in practice.
 
 ## When not to use
 
-- User wants a task-specific skill (not working conventions): `create-skill` alone, no mining required.
+- User wants a task-specific skill (not working conventions): the Muse skill template alone, no mining required.
 - User wants to capture one narrow workflow (e.g. "how I write commit messages"). That's a regular skill, not a mode skill.
 
 ## Available connectors

@@ -2,6 +2,6 @@
 # Edit rewrites.md, overrides/ or config and regenerate, never this file.
 name: "ketchup_video"
 title: "Ketchup video"
-description: "Catch the user up like ketchup, with a short subtitled video of slides for what happened and the waiting calls as text under it. Use for ketchup-video."
+description: "Catch the user up like ketchup, with a short subtitled video of slides for what happened and the waiting calls as text under it. Use for ketchup_video."
 category: "Work and knowledge"
 include_in_prompt: false

@@ -18,7 +18,7 @@ pstack/skills/<name>/ into that layout:
    Cursor tool, model, path or plugin feature is held. Its previous output, if
    any, stays as it was, so an upstream release never ships a broken skill.
 
-Exit status: 0, or 1 with --strict when a skill was held. Writes <out>/../upstream.
+Exit status: 0, or 1 with --strict when a skill was held or a rewrite went unused. Writes <out>/../upstream.
 
 To bump: check out cursor/plugins at the new release, run this on it, clear each
 held skill with a rewrite or an override, and commit skills/, upstream and the
@@ -26,8 +26,9 @@ rules together.
 
 --check is the contract CI holds the committed skills to: each folder has
 a skill.yaml whose name is the folder, a SKILL.md with a title and no
-frontmatter, no forbidden term and no dangling relative link. It prints one line
-per problem and exits 1 when there is any.
+frontmatter, no forbidden term, no dangling relative link and no link to a skill
+that is not generated. It prints one line per problem and exits 1 when there
+is any.
 """
 import hashlib
 import json
@@ -169,8 +170,8 @@ def link_rewrites(text, names):
         else m.group(0),
         text,
     )
-    # A slash command for a pstack skill becomes its name.
-    text = re.sub(r"(?<![\w/.~-])/(" + alt + r")\b(?!/)", r"\1", text)
+    # A slash command for a pstack skill becomes the name muse.skill_search finds.
+    text = re.sub(r"(?<![\w/.~-])/(" + alt + r")\b(?!/)", lambda m: snake(m.group(1)), text)
     return text
 
 
@@ -270,6 +271,17 @@ def dangling_links(files):
     return hits
 
 
+def unknown_skills(files, skills):
+    """Links into ~/workspace/custom-skills/ that name no generated skill, such as an excluded one."""
+    hits = []
+    for rel, data in sorted(files.items()):
+        if rel.endswith(".md") or rel == "skill.yaml":
+            for name in re.findall(re.escape(SKILLS_HOME) + r"/([a-z0-9_-]+)/", data.decode(errors="replace")):
+                if name not in skills:
+                    hits.append(f"{rel}: names {SKILLS_HOME}/{name}/, which is not a generated skill")
+    return hits
+
+
 def forbidden_hits(files, pats):
     hits = []
     for rel, data in sorted(files.items()):
@@ -332,7 +344,7 @@ def check(out):
             problems.append(f"{name}/SKILL.md: Muse skills carry no frontmatter")
         if not body.startswith("# "):
             problems.append(f"{name}/SKILL.md: does not open with a '# ' title")
-        problems += [f"{name}/{h}" for h in forbidden_hits(files, pats) + dangling_links(files)]
+        problems += [f"{name}/{h}" for h in forbidden_hits(files, pats) + dangling_links(files) + unknown_skills(files, skills)]
     for p in problems:
         print(p)
     return 1 if problems else 0
@@ -361,12 +373,13 @@ def main():
     names = set(upstream)
     os.makedirs(out, exist_ok=True)
     used, held, made = set(), [], []
+    wanted = {snake(s) for s in upstream if s not in exclude}
     for skill in upstream:
         if skill in exclude:
             continue
         src = os.path.join(src_root, skill)
         files, problems = build(skill, src, names, rules, reviewed, drop, used, attach.get(skill, []))
-        problems += forbidden_hits(files, pats) + dangling_links(files)
+        problems += forbidden_hits(files, pats) + dangling_links(files) + unknown_skills(files, wanted)
         if problems:
             kept = "keeping the previous version" if os.path.isdir(os.path.join(out, snake(skill))) else "not generated"
             held.append(skill)
@@ -376,16 +389,17 @@ def main():
             continue
         write_skill(out, snake(skill), files, src)
         made.append(snake(skill))
-    wanted = {snake(s) for s in upstream if s not in exclude}
     for d in sorted(os.listdir(out)):
         if os.path.isdir(os.path.join(out, d)) and d not in wanted:
             shutil.rmtree(os.path.join(out, d))
             print(f"remove {d} (gone upstream or excluded)")
+    unused = 0
     for key, blocks in sorted(rules.items()):
         for find, _ in blocks:
             skill = key.split("/", 1)[0]
             if (key, find) not in used and skill not in exclude and (skill in names or key == "*"):
                 print(f"unused rewrite in {key}: {find.splitlines()[0][:70]!r}")
+                unused += 1
     version = json.load(open(os.path.join(checkout, "pstack", "plugin.json"))).get("version", "?")
     try:
         commit = subprocess.run(
@@ -396,7 +410,7 @@ def main():
     with open(os.path.join(os.path.dirname(out), "upstream"), "w", encoding="utf-8") as f:
         f.write(f"repository cursor/plugins\nversion {version}\ncommit {commit}\n")
     print(f"generated {len(made)} skills from pstack {version}, held {len(held)}")
-    if strict and held:
+    if strict and (held or unused):
         sys.exit(1)
 
 

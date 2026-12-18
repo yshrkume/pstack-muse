@@ -2,6 +2,6 @@
 # Edit rewrites.md, overrides/ or config and regenerate, never this file.
 name: "technical_writing"
 title: "Technical writing"
-description: "Layered technical-writing standard: Diátaxis structure, Google developer style sentences, STE instruction rules, Global English syntax. Use for technical-writing or when writing or reviewing docs, RFCs, readmes, PR descriptions, or commit messages."
+description: "Layered technical-writing standard: Diátaxis structure, Google developer style sentences, STE instruction rules, Global English syntax. Use for technical_writing or when writing or reviewing docs, RFCs, readmes, PR descriptions, or commit messages."
 category: "Work and knowledge"
 include_in_prompt: false

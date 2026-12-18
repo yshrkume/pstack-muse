@@ -8,7 +8,7 @@ Keep a finding only if it will still hold in six months, would change what a fut
 
 Present Accepted (problem, proposal, skill), Rejected (reason) and Backlog, and wait for approval before editing any skill.
 
-Never edit a pstack skill in `~/workspace/custom-skills/`, because an update replaces it. Report a fix for one as an issue or pull request at https://github.com/yshrkume/pstack-muse. For your own custom skill, show the file before approval and edit it after. Never open a PR or push.
+Never edit a pstack skill in `~/workspace/custom-skills/`, because an update replaces it. For a fix to one, tell the user what to change and why, and let them decide whether to report it at https://github.com/yshrkume/pstack-muse. For your own custom skill, show the file before approval and edit it after. Never open a PR or push.
 
 ## Available connectors
 

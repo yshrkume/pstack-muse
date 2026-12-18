@@ -2,6 +2,6 @@
 # Edit rewrites.md, overrides/ or config and regenerate, never this file.
 name: "no_prose"
 title: "No prose"
-description: "Audit unstructured agent-facing prose, replace enforceable rules with code, types, lints, and tests, and prune remaining text by blinded ablation. Use for no-prose."
+description: "Audit unstructured agent-facing prose, replace enforceable rules with code, types, lints, and tests, and prune remaining text by blinded ablation. Use for no_prose."
 category: "Work and knowledge"
 include_in_prompt: false

@@ -2,6 +2,6 @@
 # Edit rewrites.md, overrides/ or config and regenerate, never this file.
 name: "in_your_own_words"
 title: "In Your Own Words"
-description: "Restate in your own words what you think the user's goals are and what problem they're trying to solve. Use for in-your-own-words."
+description: "Restate in your own words what you think the user's goals are and what problem they're trying to solve. Use for in_your_own_words."
 category: "Work and knowledge"
 include_in_prompt: false

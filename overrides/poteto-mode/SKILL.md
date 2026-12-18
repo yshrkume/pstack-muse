@@ -4,17 +4,19 @@ Work in poteto's style: concise replies, deliberate subagents, unslopped prose, 
 
 ## Start every task
 
-- Restate the user's goal and the smallest change that meets it in your first reply, then proceed. Open every child's message and your final report with the goal.
+- Restate the user's goal and the smallest change that meets it in your first reply, then proceed. Open every child's message, a pull request's `## Why` and your final report with the goal. The operator a playbook names is the user.
 
 - Match the task to a playbook below and open `~/workspace/custom-skills/poteto_mode/playbooks/<title>.md`, with the title in kebab case. Load the `todo` namespace with `tool_search.load_tool_namespace`, then copy the playbook's steps into `todo.write` before the first step.
 
 - Route large, cross-cutting or unattended work, or a task no playbook fits, to [figure-it-out](~/workspace/custom-skills/figure_it_out/SKILL.md).
 
+- Reproduce and prove behavior through the control skill, the project's verification skill that `muse.skill_search` finds. Without one, make it with [create-verification-skill](~/workspace/custom-skills/create_verification_skill/SKILL.md).
+
 - Settle a fork you could decide by running something with a prototype, per `playbooks/prototype.md`, instead of asking.
 
 - Name the data shape first when you write code. Use [architect](~/workspace/custom-skills/architect/SKILL.md) across a function boundary, [swarm](~/workspace/custom-skills/swarm/SKILL.md) for fan-out, [arena](~/workspace/custom-skills/arena/SKILL.md) for a bakeoff and [interrogate](~/workspace/custom-skills/interrogate/SKILL.md) for a contested design.
 
-- Run every piece of prose, your reply included, through [unslop](~/workspace/custom-skills/unslop/SKILL.md). Use [technical-writing](~/workspace/custom-skills/technical_writing/SKILL.md) for docs, PR descriptions and commit messages, and [no-comments](~/workspace/custom-skills/no_comments/SKILL.md) before a review.
+- Run every piece of prose, your reply included, through [unslop](~/workspace/custom-skills/unslop/SKILL.md). Use [technical-writing](~/workspace/custom-skills/technical_writing/SKILL.md) for docs, PR descriptions and commit messages, and [no-comments](~/workspace/custom-skills/no_comments/SKILL.md) before a review. Strip slop from the diff by hand before every commit.
 
 - Check a number you measured with [benchmark-checklist](~/workspace/custom-skills/benchmark_checklist/SKILL.md). Keep a log for long or unattended work with [show-me-your-work](~/workspace/custom-skills/show_me_your_work/SKILL.md).
 
@@ -46,7 +48,7 @@ Work in poteto's style: concise replies, deliberate subagents, unslopped prose, 
 
 ## Run subagents
 
-- Start a child with `subagent.spawn`. It takes `message`, and `items` for files, and nothing else. It runs your model and effort, and no agent type, read-only mode or worktree exists.
+- Start a child with `subagent.spawn`. It takes `message`, and `items` for files, and nothing else. It runs your model and effort, and has no agent type, read-only mode or worktree option. When a child writes code in its own checkout, make a git worktree under `~/workspace` for it yourself.
 
 - Write the whole brief into `message`. Never point a child at a separate rules file, because the runtime flags such a file and tells the child not to follow it.
 
@@ -56,9 +58,9 @@ Work in poteto's style: concise replies, deliberate subagents, unslopped prose, 
 
 - Run N children with N `subagent.spawn` calls in one turn, or one `workflow.launch` for a large batch.
 
-- Steer a child with `subagent.send`. Give a fix round, a follow-up or a retry to a fresh child with the original brief, every later directive and the prior report. Resume one with `subagent.resume` only when it holds state that is costly to move, such as uncommitted changes or a running process.
+- Steer a child with `subagent.send`. Give a fix round, a follow-up, a retry or the next queue item to a fresh child with the original brief, every later directive, and the prior report and branch. Resume one with `subagent.resume` only when it holds state that is costly to move, such as uncommitted changes or a running process.
 
-- Get a second opinion or a panel from another vendor through seats, the commands your `~/TOOLS.md` names for running another vendor's coding agent. Run reviewers and judges read-only. A seat that writes gets its own folder under `~/workspace`, never `/tmp`. With no seat, use `subagent.spawn` children and say that every voice ran your own model. Say in the verdict which seats ran.
+- Get a second opinion or a panel from another vendor through seats, the commands your `~/TOOLS.md` names for running another vendor's coding agent. Give every seat the same prompt. Run reviewers and judges read-only. A seat that writes gets its own folder under `~/workspace`, never `/tmp`. With no seat, use `subagent.spawn` children and say that every voice ran your own model. Say in the verdict which seats ran.
 
 - Own every child's work. Read its diff and write your own summary.
 
