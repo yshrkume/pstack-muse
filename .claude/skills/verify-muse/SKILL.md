@@ -79,6 +79,7 @@ Stable handles, for when the helper breaks after a Muse update (`$V buttons` lis
 - Transcript: the group named `Chat messages`. Your turns start with a `You:` line. Code blocks come through, one line per element. A link splits a message into several elements. Tool calls never show, and `vm/calls.py` reads them from the VM's session files. As a chat grows, the app drops older replies from the group, so save the transcript after each reply.
 - Right panel: `Close panel` closes it. The button that opens it is named after the assistant, and is the first button after the composer's `Attach file`.
 - Side chat menu: `Pin`, `Rename`, `Archive`, `Delete`. Delete asks `Delete side chat?`.
+- The side chat list holds only the rows the app has loaded, about 25, so `chats` and `sidechats=` stop counting there. `delete` compares the count of one title before and after. Give each probe a message that earns a distinct title, and delete right after the run, while the chats are still near the top.
 
 `open` and `send` click and paste, so they take the real pointer, keyboard focus and clipboard for a moment. `send` restores the clipboard as text only. Never run `pbcopy` yourself during a run.
 
@@ -102,7 +103,7 @@ The screenshots and transcripts show only the side chats this run made. Still, d
 
 ## Cleanup
 
-1. As the last turn of the install chat, send `vm/cleanup.sh` with the run id and marker `pmv<run>cleanup`, then `$V wait 300 '^RESULT cleanup '`. Muse has refused it once in a fresh side chat and once with a wrapper that called it read-only. If Muse refuses, record the refusal in the verdict and send it again in the install chat. It removes only the `pmv_` links that point into this run's scratch folder, then the folder, and ends with `RESULT cleanup PASS`. It is safe to run twice.
+1. As the last turn of the install chat, send `vm/cleanup.sh` with the run id and marker `pmv<run>cleanup`, then `$V wait 300 '^RESULT cleanup '`. Muse has refused it once in a fresh side chat and once with a wrapper that called it read-only. Save the reply as `chat-cleanup`. If Muse refuses, record the refusal in the verdict and send it again in the install chat. It removes only the `pmv_` links that point into this run's scratch folder, then the folder, and ends with `RESULT cleanup PASS`. It is safe to run twice.
 2. Delete only the side chats in `chats.txt`, with `$V delete "<title>"` for each. Muse often gives chats with the same message the same title, so keep one line per chat. Each `delete` removes the newest. Delete the install chat last.
 3. Reopen the chat that was open before the run: `$V open "$(cat "$E/restore.txt")"`.
 
