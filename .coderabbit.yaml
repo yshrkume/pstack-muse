@@ -18,9 +18,10 @@ reviews:
     - path: "rewrites.md"
       instructions: >-
         Each block is an exact-text find and replace on upstream pstack text. The
-        replacement must name only Muse's tools (subagent.spawn, muse.exec, todo.write,
-        cron.add, muse.skill_search) and no Claude Code or Cursor tool, model or path. It
-        must not describe one person's machine; skills point at ~/TOOLS.md and ~/AGENTS.md.
+        replacement may name Muse's own tools, such as subagent.spawn, muse.exec,
+        todo.write, cron.add, muse.skill_search or chat.read_messages, and no Claude Code
+        or Cursor tool, model or path. It must not describe one person's machine; skills
+        point at ~/TOOLS.md and ~/AGENTS.md.
     - path: "forbidden"
       instructions: >-
         One Python regex per line. A pattern that is too broad holds skills that are fine;
