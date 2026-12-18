@@ -1,0 +1,44 @@
+name: A skill misbehaves in Muse
+description: Muse did something wrong while it followed one of these skills.
+labels: ["bug"]
+body:
+  - type: input
+    id: skill
+    attributes:
+      label: Skill
+      description: The folder name in ~/workspace/custom-skills, such as arena or poteto_mode.
+    validations:
+      required: true
+  - type: textarea
+    id: asked
+    attributes:
+      label: What you asked
+      description: The message you sent Muse, or a summary of it.
+    validations:
+      required: true
+  - type: textarea
+    id: did
+    attributes:
+      label: What Muse did
+      description: The reply, the tool it called or the step it took. Remove anything private first.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pstack version
+      description: "The version line of `upstream` in your checkout: run `awk '$1 == \"version\" {print $2}' ~/.local/share/pstack-muse/upstream`."
+      placeholder: "0.15.51"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Other skills involved, your seats in ~/TOOLS.md (commands only), or how often it happens.
