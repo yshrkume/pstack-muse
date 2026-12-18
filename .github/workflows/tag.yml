@@ -1,0 +1,23 @@
+name: tag
+
+# Tags each pstack release that lands on main as pstack-<version>.
+
+on:
+  push:
+    branches: [main]
+    paths: [upstream]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the release
+        run: |
+          tag="pstack-$(awk '$1 == "version" {print $2}' upstream)"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then exit 0; fi
+          git tag "$tag"
+          git push origin "$tag"
