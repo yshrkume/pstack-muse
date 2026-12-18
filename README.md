@@ -63,19 +63,6 @@ With no seat, the skills run your own model and say that every voice shares it. 
 
 Renovate watches the version in `pstack/plugin.json` on cursor/plugins main (`renovate.json`). For a new pstack release, it opens a pull request that changes the version in `upstream`. The `regenerate` workflow then regenerates `skills/` on that branch and pushes the result. When `check` passes, GitHub merges the pull request, and the `tag` workflow tags `pstack-<version>`. A held skill or a failure is reported in an issue, and the pull request stays open until a fix lands on `main`. Renovate then rebases it, and the workflow regenerates again.
 
-## Contributing
-
-Issues and pull requests are welcome. Change `rewrites.md`, `overrides/` or `config`, never `skills/` by hand, then regenerate:
-
-```sh
-git clone https://github.com/cursor/plugins /tmp/plugins
-git -C /tmp/plugins checkout "$(awk '$1 == "commit" {print $2}' upstream)"
-./generate /tmp/plugins
-python3 -m unittest discover -s tests
-```
-
-To prove a change in a real Muse, the [verify-muse](.claude/skills/verify-muse/SKILL.md) skill drives the Muse Mac app. Muse clones the commit, stages the skills under a `pmv_` prefix, finds them with `muse.skill_search`, and plans with one.
-
 ## License
 
 MIT, for both the pstack text and the generator. See [LICENSE](LICENSE) and [NOTICE](NOTICE). This project is not affiliated with Cursor, Lauren Tan or the makers of the Muse app.
