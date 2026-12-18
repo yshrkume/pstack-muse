@@ -61,7 +61,7 @@ With no seat, the skills run your own model and say that every voice shares it. 
 
 `./generate --check` is the contract every committed skill meets. CI runs it, the tests, and a fresh generation from the commit in `upstream` that must match `skills/` byte for byte.
 
-Once a day, the `track upstream` workflow regenerates from the newest pstack release. When the tests pass, it commits to `main` and tags `pstack-<version>`. Held skills are reported in an issue.
+Renovate watches the version in `pstack/plugin.json` on cursor/plugins main (`renovate.json`). For a new pstack release, it opens a pull request that changes the version in `upstream`. The `regenerate` workflow then regenerates `skills/` on that branch and pushes the result. When `check` passes, GitHub merges the pull request, and the `tag` workflow tags `pstack-<version>`. A held skill or a failure is reported in an issue, and the pull request stays open until a fix lands on `main`. Renovate then rebases it, and the workflow regenerates again.
 
 ## Contributing
 
