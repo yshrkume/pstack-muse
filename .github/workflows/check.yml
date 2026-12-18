@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  # regenerate.yml dispatches this on the commits it pushes, which start no workflow.
-  workflow_dispatch:
 
 permissions:
   contents: read
