@@ -1,0 +1,30 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": ["custom.regex"],
+  "gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The pstack release that skills/ was generated from",
+      "managerFilePatterns": ["/^upstream$/"],
+      "matchStrings": ["\\nversion (?<currentValue>\\S+)"],
+      "depNameTemplate": "pstack",
+      "datasourceTemplate": "custom.pstack"
+    }
+  ],
+  "customDatasources": {
+    "pstack": {
+      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/cursor/plugins/main/pstack/plugin.json",
+      "format": "json",
+      "transformTemplates": ["{\"releases\": [{\"version\": version}]}"]
+    }
+  },
+  "packageRules": [
+    {
+      "matchDepNames": ["pstack"],
+      "separateMajorMinor": false,
+      "commitMessageTopic": "pstack",
+      "automerge": true
+    }
+  ]
+}

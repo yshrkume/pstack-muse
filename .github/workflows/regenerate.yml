@@ -1,0 +1,95 @@
+name: regenerate
+
+# Renovate opens a pull request when cursor/plugins main has a new pstack version
+# (renovate.json). Renovate edits only the version line of upstream, so this job
+# regenerates skills/ from cursor/plugins main on that branch and pushes the result.
+# GitHub holds the pull_request run of check for a push made with GITHUB_TOKEN as
+# "action_required", so the job approves that run. Renovate turns on GitHub's
+# auto-merge, which merges the pull request once check passes on the new head.
+# A held skill fails check, which runs generate --strict, so the pull request stays
+# open. renovate.json ignores this job's commits, so Renovate still rebases the
+# branch after a fix lands on main, and this job runs again.
+
+on:
+  push:
+    branches: ["renovate/pstack-*"]
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+
+concurrency:
+  group: regenerate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch cursor/plugins main
+        run: .github/scripts/fetch-upstream "$RUNNER_TEMP/plugins"
+      - name: Regenerate
+        id: generate
+        run: |
+          ./generate "$RUNNER_TEMP/plugins" 2>&1 | tee "$RUNNER_TEMP/generate.log"
+          echo "version=$(awk '$1 == "version" {print $2}' upstream)" >> "$GITHUB_OUTPUT"
+          if grep -q '^hold ' "$RUNNER_TEMP/generate.log"; then echo "held=true" >> "$GITHUB_OUTPUT"; else echo "held=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Test
+        run: python3 -m unittest discover -s tests -v
+      - name: Commit and push
+        id: push
+        env:
+          VERSION: ${{ steps.generate.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "chore: regenerate from pstack $VERSION"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Approve check on the new head
+        if: steps.push.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.push.outputs.sha }}
+        run: |
+          # Without an open pull request there is no run to approve; Renovate's
+          # pull request then starts check on this head itself.
+          for _ in $(seq 18); do
+            sleep 10
+            run=$(gh run list --workflow check.yml --commit "$SHA" --event pull_request --json databaseId,conclusion --jq '.[0] | select(.conclusion == "action_required") | .databaseId')
+            if [ -n "$run" ]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/approve"
+              echo "approved run $run"
+              exit 0
+            fi
+          done
+          echo "no held check run for $SHA"
+      - name: Report held skills
+        if: steps.generate.outputs.held == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.generate.outputs.version }}
+        run: |
+          {
+            echo "pstack $VERSION was generated, but these skills were held at their previous version (or not shipped when new)."
+            echo "Fix each with a rewrite in rewrites.md or an override, then regenerate."
+            echo
+            echo '```'
+            sed -n '/^hold /,/^[^ ]/p' "$RUNNER_TEMP/generate.log"
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          title="pstack $VERSION: held skills"
+          if [ -n "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then exit 0; fi
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+      - name: Report a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="regenerate failed on $GITHUB_REF_NAME"
+          if [ -n "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then exit 0; fi
+          gh issue create --title "$title" --body "See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. The pull request stays open and is not merged."
