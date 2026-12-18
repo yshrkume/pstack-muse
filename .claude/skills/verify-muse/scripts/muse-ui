@@ -13,7 +13,8 @@
 #          muse-ui open <title>           open a side chat by its exact title, or "Main chat"
 #          muse-ui panel                  open the right panel, which doctor reads
 #          muse-ui send <text>            paste <text> into the open side chat and send it
-#          muse-ui wait [seconds]         wait until the open chat stops changing (default 300)
+#          muse-ui wait [seconds] [regex] wait until the open chat stops changing, and shows a line
+#                                         matching <regex> when one is given (default 300 s)
 #          muse-ui transcript             text of the open chat, one element per line
 #          muse-ui shot <file.png>        screenshot of the open chat's messages only
 #          muse-ui delete <title>         delete a side chat and confirm the dialog
@@ -29,7 +30,7 @@ CACHE=$HOME/.cache/pstack-muse-verify
 AX=$CACHE/muse-ax
 
 usage() {
-  sed -n '8,23p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '8,24p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -95,14 +96,28 @@ case $cmd in
     # Muse titles a side chat after its first reply, showing a placeholder until then.
     i=0
     while t=$(ax current); [ "$i" -lt 30 ]; do
-      case $t in "(new side chat)" | "Generate chat session title" | "Main chat" | "(no chat open)") ;; *) break ;; esac
+      case $t in "(new side chat)" | "Generate "*"chat session title" | "Main chat" | "(no chat open)") ;; *) break ;; esac
       sleep 2
       i=$((i + 1))
     done
     echo "$t"
     ;;
   transcript) ax messages ;;
-  open | press) ax "$cmd" "${1:?usage: muse-ui $cmd <name>}" ;;
+  press) ax press "${1:?usage: muse-ui press <name>}" ;;
+  open)
+    title=${1:?usage: muse-ui open <title>}
+    # A click can land before the list is ready, so confirm the switch and retry.
+    for _ in 1 2 3; do
+      ax open "$title" >/dev/null
+      sleep 1
+      if [ "$(ax current)" = "$title" ]; then
+        echo "open $title"
+        exit 0
+      fi
+    done
+    echo "muse-ui open: $title did not open" >&2
+    exit 1
+    ;;
   delete)
     title=${1:?usage: muse-ui delete <title>}
     # Muse gives similar chats the same title; this deletes the newest of them.
@@ -182,19 +197,20 @@ case $cmd in
     exit "$rc"
     ;;
   wait)
-    limit=${1:-300}
+    limit=${1:-300} want=${2:-}
     start=$(date +%s)
     last="" same=0
     while :; do
       now=$(ax messages 2>/dev/null || :)
       if [ -n "$now" ] && [ "$now" = "$last" ]; then same=$((same + 1)); else same=0 last=$now; fi
-      # Unchanged for 20 s counts as finished; Muse streams in bursts.
-      if [ "$same" -ge 4 ]; then
+      # Unchanged for 20 s counts as finished; Muse streams in bursts and can pause longer
+      # while a command runs, so a caller that knows the last line passes it as <regex>.
+      if [ "$same" -ge 4 ] && { [ -z "$want" ] || printf '%s\n' "$now" | grep -qE "$want"; }; then
         echo "settled"
         exit 0
       fi
       if [ $(($(date +%s) - start)) -ge "$limit" ]; then
-        echo "still changing after ${limit}s"
+        echo "still changing after ${limit}s${want:+, or no line matches $want}"
         exit 1
       fi
       sleep 5

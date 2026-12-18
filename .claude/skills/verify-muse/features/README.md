@@ -14,7 +14,7 @@ The maintained source for proving a pstack-muse commit in a real Muse. Read this
 - One side chat per sample. Never reuse a chat across samples, because earlier turns steer later ones.
 - Each probe message carries a marker, `pmv<run><name>`, such as `pmv20261218t130000zd1`. `vm/calls.py` finds a chat's tool calls by it.
 - After each reply, run `$V wait`, append `$V title` to `$E/chats.txt` after a chat's first reply, then save `$V transcript > "$E/chat-<name>.txt"` and `$V shot "$E/chat-<name>.png"`.
-- If `$V wait` exits 1, Muse is still answering. Wait again before you save or judge.
+- If `$V wait` exits 1, Muse is still answering. Wait again before you save or judge. For a VM script, pass its own result line, such as `'^RESULT install '`, as the second argument. Muse can pause longer than 20 seconds while the command runs.
 - If Muse summarizes instead of pasting the output, ask once more for the raw output in the same chat. A summary is not a pass.
 - Never press Allow on an approval during a run.
 

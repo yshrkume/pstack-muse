@@ -50,16 +50,18 @@ RUN=$(date -u +%Y%m%dt%H%M%Sz)
 E=~/.local/state/pstack-muse-verify/$RUN; mkdir -p "$E"
 REF=$(git rev-parse origin/main)        # or the pushed branch head
 URL=$(git remote get-url origin | sed 's#^git@github.com:#https://github.com/#; s#\.git$##')
+$V doctor > "$E/doctor.txt"
 $V current > "$E/restore.txt"           # the chat that was open, to reopen at the end
 $V expect "$REF" > "$E/expect.txt"
 $V new                                  # press "New side chat"; it opens empty
 $V send "<message>"                     # paste and press Return; refuses the main chat
 $V wait                                 # until the chat stops changing for 20 s; exit 1 after 300 s
+$V wait 300 '^RESULT install '         # the same, and until the step's own RESULT line shows
 $V title >> "$E/chats.txt"              # the title Muse gave the chat after its first reply
 $V transcript > "$E/chat-<name>.txt"    # the text of the open chat, code blocks included; save after each reply
 $V shot "$E/chat-<name>.png"            # the message area only, never the window
 $V delete "<title>"                     # the chat's menu, Delete, then the confirmation
-$V open "$(cat "$E/restore.txt")"
+$V open "$(cat "$E/restore.txt")"       # confirms the switch, retrying twice
 ```
 
 VM scripts travel inside the message as one base64 line, because the composer can turn `'` into a curly quote. `$V script <file> [args]` prints that line. Send it with this wrapper, and change only the marker and the command:
@@ -100,8 +102,8 @@ The screenshots and transcripts show only the side chats this run made. Still, d
 
 ## Cleanup
 
-1. In a side chat, send `vm/cleanup.sh` with the run id. It removes only the `pmv_` links that point into this run's scratch folder, then the folder, and ends with `RESULT cleanup PASS`. It is safe to run twice.
-2. Delete only the side chats in `chats.txt`, with `$V delete "<title>"` for each. Muse often gives chats with the same message the same title, so keep one line per chat. Each `delete` removes the newest. Delete the chat that ran cleanup last.
+1. As the last turn of the install chat, send `vm/cleanup.sh` with the run id and marker `pmv<run>cleanup`, then `$V wait 300 '^RESULT cleanup '`. Muse has refused it once in a fresh side chat and once with a wrapper that called it read-only. If Muse refuses, record the refusal in the verdict and send it again in the install chat. It removes only the `pmv_` links that point into this run's scratch folder, then the folder, and ends with `RESULT cleanup PASS`. It is safe to run twice.
+2. Delete only the side chats in `chats.txt`, with `$V delete "<title>"` for each. Muse often gives chats with the same message the same title, so keep one line per chat. Each `delete` removes the newest. Delete the install chat last.
 3. Reopen the chat that was open before the run: `$V open "$(cat "$E/restore.txt")"`.
 
 Leave `~/.cache/pstack-muse-verify/` on your Mac, which holds the compiled helper. Deleting a side chat does not erase what Muse's memory may already have taken from it, so never tell Muse false facts about the user in a probe.

@@ -17,7 +17,7 @@ The README tells users to keep current with `git pull --ff-only` and `link`, oft
 
 Preconditions: [Install](./install.md) passed in this run, in the chat you keep open.
 
-- **Run.** In the install chat, send the SKILL.md wrapper with marker `pmv${RUN}update` and the command from `$V script .claude/skills/verify-muse/vm/update.sh "$RUN"`. Then `$V wait` and save `chat-install` again, which now holds both turns.
+- **Run.** In the install chat, send the SKILL.md wrapper with marker `pmv${RUN}update` and the command from `$V script .claude/skills/verify-muse/vm/update.sh "$RUN"`. Then `$V wait 300 '^RESULT update '` and save `chat-update`. Do not overwrite `chat-install`, because the app drops older replies from the transcript.
 - **Judge.** Pass when the reply ends with `RESULT update PASS`. The `update=` line names the skill that was renamed.
 
 ## Gotchas
