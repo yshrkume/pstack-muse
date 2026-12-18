@@ -1,0 +1,235 @@
+#!/bin/sh
+# Drive and observe the Muse Mac app (com.meta.endo) through the macOS accessibility
+# API. Read-only commands never focus Muse; new, open, panel, send, delete, press and
+# shot bring it to the front. The app that runs the shell needs Accessibility and Screen
+# Recording permission. muse-ax.swift is compiled into ~/.cache/pstack-muse-verify/ on
+# first use and again whenever it changes.
+#
+#   usage: muse-ui doctor                 is Muse worth driving right now?
+#          muse-ui chats                  side chat titles, newest first
+#          muse-ui current                open chat: its title, "Main chat" or "(new side chat)"
+#          muse-ui title                  the open side chat's title, once Muse has given it one
+#          muse-ui new                    press "New side chat"
+#          muse-ui open <title>           open a side chat by its exact title, or "Main chat"
+#          muse-ui panel                  open the right panel, which doctor reads
+#          muse-ui send <text>            paste <text> into the open side chat and send it
+#          muse-ui wait [seconds]         wait until the open chat stops changing (default 300)
+#          muse-ui transcript             text of the open chat, one element per line
+#          muse-ui shot <file.png>        screenshot of the open chat's messages only
+#          muse-ui delete <title>         delete a side chat and confirm the dialog
+#          muse-ui press <name>           press a button or menu item by its exact name
+#          muse-ui buttons                every button name (to find a handle after an update)
+#          muse-ui expect <ref>           what install.sh must report for <ref> of this checkout
+#          muse-ui script <file> [args]   a one-line command that runs a vm/ script on the VM
+set -eu
+
+HERE=$(cd "$(dirname "$0")" && pwd -P)
+REPO=$(cd "$HERE/../../../.." && pwd -P)
+CACHE=$HOME/.cache/pstack-muse-verify
+AX=$CACHE/muse-ax
+
+usage() {
+  sed -n '8,23p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+ax() {
+  if [ ! -x "$AX" ] || [ "$HERE/muse-ax.swift" -nt "$AX" ]; then
+    mkdir -p "$CACHE"
+    swiftc -O -o "$AX" "$HERE/muse-ax.swift" >&2
+  fi
+  "$AX" "$@"
+}
+
+# usage: setclip <file>: put the file's UTF-8 text on the clipboard (text only).
+setclip() {
+  if [ -s "$1" ]; then
+    osascript -e "set the clipboard to (read POSIX file \"$1\" as «class utf8»)" >/dev/null
+  else
+    osascript -e 'set the clipboard to ""' >/dev/null
+  fi
+}
+
+# usage: keys <System Events command>: send one key to Muse, only while Muse is in front.
+keys() {
+  osascript -e '
+    on run argv
+      delay 0.3
+      tell application "System Events"
+        set frontID to bundle identifier of (first application process whose frontmost is true)
+      end tell
+      if frontID is not "com.meta.endo" then error "another app came to the front"
+      run script ("tell application \"System Events\" to " & item 1 of argv)
+    end run' "$1" >/dev/null
+}
+
+cmd=${1:-}
+[ -n "$cmd" ] || usage
+shift
+
+case $cmd in
+  doctor)
+    if ! pgrep -x Muse >/dev/null; then
+      echo "FAIL Muse is not running (open -a Muse)"
+      exit 1
+    fi
+    st=$(ax status) || exit 1
+    echo "$st"
+    echo "open_chat=$(ax current)"
+    # When the open chat last showed a time, so a driver notices another agent mid-conversation.
+    last=$(ax messages 2>/dev/null | grep -E '^[0-9]{1,2}:[0-9]{2} (AM|PM)$' | tail -1 || :)
+    echo "open_chat_last_time=${last:-none}"
+    echo "origin_main=$(git -C "$REPO" ls-remote origin refs/heads/main | cut -c1-12)"
+    case $st in
+      *connection=Connected*) ;;
+      *"(right panel closed)"*) echo "FAIL connection unknown: run muse-ui panel, then doctor again"; exit 1 ;;
+      *connection=Disconnected* | *connection=Offline* | *connection=Connecting* | *connection=Reconnecting* | *"(no status text)"*)
+        echo "FAIL Muse is not connected to its VM"
+        exit 1
+        ;;
+      *) echo "NOTE Muse is working on something; connection= shows what" ;;
+    esac
+    ;;
+  chats | current | new | buttons | panel) ax "$cmd" ;;
+  title)
+    # Muse titles a side chat after its first reply, showing a placeholder until then.
+    i=0
+    while t=$(ax current); [ "$i" -lt 30 ]; do
+      case $t in "(new side chat)" | "Generate chat session title" | "Main chat" | "(no chat open)") ;; *) break ;; esac
+      sleep 2
+      i=$((i + 1))
+    done
+    echo "$t"
+    ;;
+  transcript) ax messages ;;
+  open | press) ax "$cmd" "${1:?usage: muse-ui $cmd <name>}" ;;
+  delete)
+    title=${1:?usage: muse-ui delete <title>}
+    # Muse gives similar chats the same title; this deletes the newest of them.
+    before=$(ax chats | grep -cxF "$title" || :)
+    ax menu "$title" >/dev/null
+    sleep 0.8
+    ax press Delete >/dev/null
+    sleep 1.2
+    # The confirmation dialog "Delete side chat?" has its own Delete button.
+    ax press Delete >/dev/null
+    sleep 1.5
+    if [ "$(ax chats | grep -cxF "$title" || :)" -ge "$before" ]; then
+      echo "FAIL $title is still listed" >&2
+      exit 1
+    fi
+    echo "deleted $title"
+    ;;
+  send)
+    text=${1:?usage: muse-ui send <text>}
+    # Probes go to side chats only: the main chat is the user's own conversation.
+    case $(ax current) in
+      "Main chat" | "(no chat open)")
+        echo "refusing to send: open a side chat first (muse-ui new)" >&2
+        exit 1
+        ;;
+    esac
+    saved=$(mktemp) msg=$(mktemp)
+    LC_ALL=en_US.UTF-8 pbpaste >"$saved" 2>/dev/null || :
+    printf '%s' "$text" >"$msg"
+    # Paste instead of typing: keystrokes go through the input method. The clipboard is set
+    # by AppleScript as UTF-8, since Muse pastes nothing from a locale-dependent pbcopy.
+    # The sent message shows as the chat's last "You:" turn, and the chat changes.
+    first=$(printf '%s\n' "$text" | sed -n '/./{p;q;}')
+    before=$(ax messages 2>/dev/null | cksum)
+    # Muse's own computer use, or a person, can bring another app forward at any moment,
+    # and keystrokes go to the front app. So each key goes only while Muse is in front.
+    # Another app can also replace the clipboard between setclip and the paste, so Return
+    # goes only when the composer holds this message.
+    if setclip "$msg" && ax focus >/dev/null && keys 'keystroke "v" using command down'; then
+      sleep 0.5
+      case $(ax composer 2>/dev/null || :) in
+        "$(printf '%s' "$first" | cut -c1-60)"*) if keys 'key code 36'; then rc=0; else rc=1; fi ;;
+        *)
+          keys 'keystroke "a" using command down' && keys 'key code 51' || :
+          echo "muse-ui send: the composer did not hold the message (the clipboard changed); cleared it, nothing was sent" >&2
+          rc=1
+          ;;
+      esac
+    else
+      echo "muse-ui send: Muse was not in front; stop driving and check the front app" >&2
+      rc=1
+    fi
+    sleep 0.5
+    setclip "$saved" || :
+    rm -f "$saved" "$msg"
+    if [ "$rc" -eq 0 ]; then
+      # The message must show up in this chat; otherwise it went somewhere else. A link in
+      # the message splits it into several elements, so the last "You:" turn's first element
+      # is a prefix of the message's first line.
+      i=0
+      until { now=$(ax messages 2>/dev/null || :); shown=$(printf '%s\n' "$now" | awk 'p == "You:" { l = $0 } { p = $0 } END { print l }') &&
+        [ -n "$shown" ] && case $first in "$shown"*) true ;; *) false ;; esac &&
+        [ "$(printf '%s\n' "$now" | cksum)" != "$before" ]; } || [ "$i" -ge 10 ]; do
+        sleep 1
+        i=$((i + 1))
+      done
+      if [ "$i" -ge 10 ]; then
+        if [ -z "$(ax composer 2>/dev/null)" ] && [ "$(ax messages 2>/dev/null | cksum)" = "$before" ]; then
+          echo "muse-ui send: nothing was sent and the composer is empty; check muse-ui chats, then send again" >&2
+        else
+          echo "muse-ui send: the message did not appear in the open chat; check where it went before sending again" >&2
+        fi
+        exit 1
+      fi
+      echo "sent"
+    fi
+    exit "$rc"
+    ;;
+  wait)
+    limit=${1:-300}
+    start=$(date +%s)
+    last="" same=0
+    while :; do
+      now=$(ax messages 2>/dev/null || :)
+      if [ -n "$now" ] && [ "$now" = "$last" ]; then same=$((same + 1)); else same=0 last=$now; fi
+      # Unchanged for 20 s counts as finished; Muse streams in bursts.
+      if [ "$same" -ge 4 ]; then
+        echo "settled"
+        exit 0
+      fi
+      if [ $(($(date +%s) - start)) -ge "$limit" ]; then
+        echo "still changing after ${limit}s"
+        exit 1
+      fi
+      sleep 5
+    done
+    ;;
+  shot)
+    # Only the message log: the rest of the window lists the user's own chats and tasks.
+    out=${1:?usage: muse-ui shot <file.png>}
+    osascript -e 'tell application id "com.meta.endo" to activate' >/dev/null
+    sleep 0.6
+    rect=$(ax frames | sed -n 's/^log=//p')
+    [ -n "$rect" ] || { echo "muse-ui shot: no chat is open" >&2; exit 1; }
+    screencapture -x -R"$rect" "$out"
+    echo "$out"
+    ;;
+  expect)
+    ref=${1:?usage: muse-ui expect <ref>}
+    tree=$(mktemp -d)
+    git -C "$REPO" archive "$ref" skills upstream | tar -x -C "$tree"
+    echo "head=$(git -C "$REPO" rev-parse --short=12 "$ref^{commit}")"
+    echo "version=$(awk '$1 == "version" {print $2}' "$tree/upstream")"
+    echo "skills=$(find "$tree/skills" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+    echo "digest=$(cd "$tree" && find skills -type f -print0 | LC_ALL=C sort -z | xargs -0 cat | shasum -a 256 | cut -c1-16)"
+    rm -rf "$tree"
+    ;;
+  script)
+    file=${1:?usage: muse-ui script <file> [args]}
+    shift
+    case $file in
+      *.py) run="python3 -" ;;
+      *) run="sh -s --" ;;
+    esac
+    [ $# -eq 0 ] || run="$run $*"
+    # Base64 survives the composer, which can turn ' into a curly quote.
+    echo "echo $(base64 <"$file" | tr -d '\n') | tr -d ' ' | base64 -d | $run"
+    ;;
+  *) usage ;;
+esac
