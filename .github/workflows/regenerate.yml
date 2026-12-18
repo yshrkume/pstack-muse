@@ -6,6 +6,9 @@ name: regenerate
 # GitHub holds the pull_request run of check for a push made with GITHUB_TOKEN as
 # "action_required", so the job approves that run. Renovate turns on GitHub's
 # auto-merge, which merges the pull request once check passes on the new head.
+# A held skill fails check, which runs generate --strict, so the pull request stays
+# open. renovate.json ignores this job's commits, so Renovate still rebases the
+# branch after a fix lands on main, and this job runs again.
 
 on:
   push:
@@ -79,7 +82,9 @@ jobs:
             sed -n '/^hold /,/^[^ ]/p' "$RUNNER_TEMP/generate.log"
             echo '```'
           } > "$RUNNER_TEMP/body.md"
-          gh issue create --title "pstack $VERSION: held skills" --body-file "$RUNNER_TEMP/body.md"
+          title="pstack $VERSION: held skills"
+          if [ -n "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then exit 0; fi
+          gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
       - name: Report a failure
         if: failure()
         env:
