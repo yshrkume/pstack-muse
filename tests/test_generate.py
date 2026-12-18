@@ -66,6 +66,7 @@ class CommittedSkills(unittest.TestCase):
             "renamed heading": "Push back if the premise is wrong (see Autonomy).",
             "model choice": "Spawn parallel subagents on a fast, cheap model, each taking a slice.",
             "excluded skill": "Run [setup-pstack](~/workspace/custom-skills/setup_pstack/SKILL.md) first.",
+            "excluded skill folder": "Open [setup-pstack](~/workspace/custom-skills/setup_pstack) first.",
         }
         for kind, sentence in leftovers.items():
             with self.subTest(kind), tempfile.TemporaryDirectory() as tmp:
@@ -76,6 +77,20 @@ class CommittedSkills(unittest.TestCase):
                 r = run(sys.executable, os.path.join(ROOT, "generate"), "--check", broken)
                 self.assertEqual(r.returncode, 1, f"{kind} passed the contract")
                 self.assertIn("reflect/SKILL.md", r.stdout + r.stderr)
+
+    def test_contract_keeps_muse_text_that_names_the_same_things(self):
+        fine = [
+            "The SKILL.md must not contain frontmatter. Put the name and description in skill.yaml.",
+            "Write `~/workspace/custom-skills/verify_<app>/SKILL.md` beside a `skill.yaml`.",
+            "Read [recall](~/workspace/custom-skills/recall) first.",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            skills = os.path.join(tmp, "skills")
+            shutil.copytree(os.path.join(ROOT, "skills"), skills)
+            with open(os.path.join(skills, "reflect", "SKILL.md"), "a", encoding="utf-8") as f:
+                f.write("\n".join(fine) + "\n")
+            r = run(sys.executable, os.path.join(ROOT, "generate"), "--check", skills)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
 class Generator(unittest.TestCase):

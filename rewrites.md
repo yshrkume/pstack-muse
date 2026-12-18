@@ -38,7 +38,7 @@
 <<<
 3. Pick the runners from the `arena runners` line in `~/.cursor/rules/pstack-models.mdc`, by default `claude-fable-5-2-high`, `claude-opus-5-5-high-fast`, and `gemini-4-neon-xhigh`. An `auto` or `inherit-parent` entry is the parent model, so omit `model` and spawn `generalPurpose`. If the Task tool rejects a slug, use the nearest valid slug of the same family or drop the seat, keep at least two runners, and say so. Families go by prefix, and the longest match wins: `claude-fable-*`, `claude-*`, and `gemini-*`, after dropping a leading `cursor-`. Any other slug's family is its text before the first hyphen. Spawn more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive. Pick each subagent's reasoning level per the Subagents section of the **poteto-mode** skill.
 ===
-3. Pick the runners. A `subagent.spawn` child always runs your own model, so other vendors come from seats, the commands your `~/TOOLS.md` names for running another vendor's coding agent: one runner with `subagent.spawn` and one per seat that may write, each writing only in its own folder. With no seat, run at least two `subagent.spawn` runners and say that every runner shares your model. If a seat fails to start, drop it, keep at least two runners, and say so. Spawn more for multiple design directions, and repeat one runner when the work is generation-bound, not judgment-sensitive.
+3. Pick the runners. A `subagent.spawn` child always runs your own model, so other vendors come from seats, the commands your `~/TOOLS.md` names for running another vendor's coding agent: one runner with `subagent.spawn` and one per seat that may write, each writing only in its own folder. Keep at least two runners that may write. With fewer, add `subagent.spawn` runners until there are two, and say which runners share your model. If a seat fails to start, drop it, keep at least two runners, and say so. Spawn more for multiple design directions, and repeat one runner when the work is generation-bound, not judgment-sensitive.
 >>>
 <<<
 4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the
@@ -67,7 +67,7 @@ Spawn all N workers in one message with `subagent_type: generalPurpose`, `enviro
 
 When a worker must start from a non-default pushed branch, pass `cloud_base_branch`.
 ===
-Spawn all N workers in one turn with `subagent.spawn`, or run them as one `workflow.launch` when N is large, and start the seat arms as background `muse.exec` commands. A child takes only `message` and `items`, so the brief carries everything. A worker that writes code gets its own git worktree under `~/workspace`, made by you at the branch or commit its brief names. Work that needs another machine goes through the route your `~/TOOLS.md` gives.
+Of the N workers, spawn the child arms in one turn with `subagent.spawn`, or as one `workflow.launch` when there are many, and start the seat arms as background `muse.exec` commands. A child takes only `message` and `items`, so the brief carries everything. A worker that writes code gets its own git worktree under `~/workspace`, made by you at the branch or commit its brief names. Work that needs another machine goes through the route your `~/TOOLS.md` gives.
 >>>
 
 ## how/SKILL.md

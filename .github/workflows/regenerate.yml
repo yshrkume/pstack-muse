@@ -83,7 +83,9 @@ jobs:
             echo '```'
           } > "$RUNNER_TEMP/body.md"
           title="pstack $VERSION: held skills or unused rewrites"
-          if [ -n "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then exit 0; fi
+          # A later run for the same version can find other blockers, so an open issue takes the current report.
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"; exit 0; fi
           gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
       - name: Report a failure
         if: failure()

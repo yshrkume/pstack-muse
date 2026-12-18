@@ -276,7 +276,7 @@ def unknown_skills(files, skills):
     hits = []
     for rel, data in sorted(files.items()):
         if rel.endswith(".md") or rel == "skill.yaml":
-            for name in re.findall(re.escape(SKILLS_HOME) + r"/([a-z0-9_-]+)/", data.decode(errors="replace")):
+            for name in re.findall(re.escape(SKILLS_HOME) + r"/([a-z0-9_-]+)(?=[/)`'\"\s.,]|$)", data.decode(errors="replace")):
                 if name not in skills:
                     hits.append(f"{rel}: names {SKILLS_HOME}/{name}/, which is not a generated skill")
     return hits

@@ -18,7 +18,7 @@ Open a todolist with one entry per phase before launching anything.
 
 ## Phase B: Fan out
 
-Spawn all N workers in one turn with `subagent.spawn`, or run them as one `workflow.launch` when N is large, and start the seat arms as background `muse.exec` commands. A child takes only `message` and `items`, so the brief carries everything. A worker that writes code gets its own git worktree under `~/workspace`, made by you at the branch or commit its brief names. Work that needs another machine goes through the route your `~/TOOLS.md` gives.
+Of the N workers, spawn the child arms in one turn with `subagent.spawn`, or as one `workflow.launch` when there are many, and start the seat arms as background `muse.exec` commands. A child takes only `message` and `items`, so the brief carries everything. A worker that writes code gets its own git worktree under `~/workspace`, made by you at the branch or commit its brief names. Work that needs another machine goes through the route your `~/TOOLS.md` gives.
 
 Every brief stands alone. Include the goal, scope, exact slice or race arm, how to verify, and what to report. Reports use `PASS`, `ISSUES`, or `BLOCKED` with evidence. A worker that can prove a defect reports `ISSUES` and lists every issue it can prove, not only the first.
 

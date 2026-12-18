@@ -26,7 +26,8 @@ cursor\.(sh|com)
 # Upstream words that a partial rewrite left beside Muse text. Each one marks a
 # sentence that still assumes the Cursor layout the rewrite took out.
 # A Muse SKILL.md carries no frontmatter; its name and description live in skill.yaml.
-(?<!no )\bfrontmatter\b
+# Saying that SKILL.md has none is fine, so this catches frontmatter as the carrier.
+\bfrontmatter (has|that|with)\b|\bwith (YAML )?frontmatter\b|\bfrontmatter\b[^.]*\b(name|description)\b
 # A Muse custom skill lives in ~/workspace/custom-skills/, not in a project.
 \bproject-local\b
 # Cursor's skill authoring built-in.
