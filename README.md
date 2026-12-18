@@ -74,6 +74,8 @@ git -C /tmp/plugins checkout "$(awk '$1 == "commit" {print $2}' upstream)"
 python3 -m unittest discover -s tests
 ```
 
+To prove a change in a real Muse, the [verify-muse](.claude/skills/verify-muse/SKILL.md) skill drives the Muse Mac app. Muse clones the commit, stages the skills under a `pmv_` prefix, finds them with `muse.skill_search`, and plans with one.
+
 ## License
 
 MIT, for both the pstack text and the generator. See [LICENSE](LICENSE) and [NOTICE](NOTICE). This project is not affiliated with Cursor, Lauren Tan or the makers of the Muse app.
