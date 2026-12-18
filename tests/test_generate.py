@@ -106,6 +106,15 @@ class Generator(unittest.TestCase):
         self.assertIn("version 9.9.9\n", read(os.path.join(self.gen, "upstream")))
         self.assertEqual(self.generate("--strict").returncode, 1, "--strict passed with a held skill")
 
+    def test_helper_scripts_keep_the_executable_bit(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        write(f"{sk}/clean-one/scripts/run", "#!/bin/sh\necho hi\n")
+        write(f"{sk}/clean-one/scripts/data.txt", "plain\n")
+        os.chmod(f"{sk}/clean-one/scripts/run", 0o755)
+        self.assertEqual(self.generate().returncode, 0)
+        self.assertTrue(os.access(f"{self.out}/clean_one/scripts/run", os.X_OK), "an upstream script lost its executable bit")
+        self.assertFalse(os.access(f"{self.out}/clean_one/scripts/data.txt", os.X_OK), "a plain file became executable")
+
     def test_next_release_keeps_what_works(self):
         self.assertEqual(self.generate().returncode, 0)
         sk = os.path.join(self.up, "pstack", "skills")
