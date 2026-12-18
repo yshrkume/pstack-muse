@@ -285,7 +285,8 @@ def forbidden_hits(files, pats):
     return hits
 
 
-def write_skill(out, name, files):
+def write_skill(out, name, files, src):
+    """Writes files to <out>/<name>, executable where the upstream file in src is."""
     dest = os.path.join(out, name)
     tmp = dest + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -294,6 +295,8 @@ def write_skill(out, name, files):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(data)
+        if os.access(os.path.join(src, rel), os.X_OK):
+            os.chmod(path, 0o755)
     shutil.rmtree(dest, ignore_errors=True)
     os.rename(tmp, dest)
 
@@ -361,9 +364,8 @@ def main():
     for skill in upstream:
         if skill in exclude:
             continue
-        files, problems = build(
-            skill, os.path.join(src_root, skill), names, rules, reviewed, drop, used, attach.get(skill, [])
-        )
+        src = os.path.join(src_root, skill)
+        files, problems = build(skill, src, names, rules, reviewed, drop, used, attach.get(skill, []))
         problems += forbidden_hits(files, pats) + dangling_links(files)
         if problems:
             kept = "keeping the previous version" if os.path.isdir(os.path.join(out, snake(skill))) else "not generated"
@@ -372,7 +374,7 @@ def main():
             for p in problems:
                 print(f"  {p}")
             continue
-        write_skill(out, snake(skill), files)
+        write_skill(out, snake(skill), files, src)
         made.append(snake(skill))
     wanted = {snake(s) for s in upstream if s not in exclude}
     for d in sorted(os.listdir(out)):
