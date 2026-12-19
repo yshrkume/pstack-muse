@@ -213,7 +213,46 @@ class Generator(unittest.TestCase):
         write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent on `claude-opus-6-xhigh`.\n"))
         r = self.generate("--strict")
         self.assertEqual(r.returncode, 0, r.stdout)
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent on `gpt-5`.\n"))
+        r = self.generate("--strict")
+        self.assertEqual(r.returncode, 0, "a one-character model version did not match: " + r.stdout)
         self.assertIn("subagent.spawn", read(f"{self.out}/fixed/SKILL.md"))
+
+    def test_a_pinned_file_that_loses_its_rewrite_still_holds_when_it_changes(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        shutil.rmtree(f"{sk}/dirty")
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nOpen the `Task` tool.\n"))
+        write(f"{self.gen}/rewrites.md", read(f"{self.gen}/rewrites.md") + "\n## *\n<<<\nthe `Task` tool\n===\na child\n>>>\n")
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent. Use the `Task` tool.\n"))
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        self.assertIn("skills/kept/SKILL.md", read(f"{self.gen}/rewrites.lock"))
+        # The global rule still matches fixed, so no rewrite is unused, but kept changed around it.
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nOpen the task runner, and ask first.\n"))
+        r = self.generate("--strict")
+        self.assertEqual(r.returncode, 1, "a pinned file that lost its rewrite changed without a hold")
+        self.assertIn("upstream changed skills/kept/SKILL.md since its rewrites were reviewed", r.stdout)
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        self.assertNotIn("skills/kept/SKILL.md", read(f"{self.gen}/rewrites.lock"), "--accept kept a pin with no rewrite")
+
+    def test_the_report_keeps_changed_lines_that_look_like_diff_headers(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        shutil.rmtree(f"{sk}/dirty")
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent.\n\n--dry-run\n"))
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        old = os.path.join(self.tmp, "old")
+        shutil.copytree(self.up, old)
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent.\n\n++ more\n"))
+        r = run(sys.executable, os.path.join(self.gen, "generate"), "--since", old, self.up)
+        self.assertIn("    ---dry-run", r.stdout, "a removed line starting with -- was dropped")
+        self.assertIn("    +++ more", r.stdout, "an added line starting with ++ was dropped")
+
+    def test_a_file_name_that_starts_like_a_model_is_not_masked(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        shutil.rmtree(f"{sk}/dirty")
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent. Use a composer-based layout.\n"))
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent. Use a composer-free layout.\n"))
+        self.assertEqual(self.generate("--strict").returncode, 1, "a changed file name passed as a model slug")
 
     def test_helper_scripts_keep_the_executable_bit(self):
         sk = os.path.join(self.up, "pstack", "skills")

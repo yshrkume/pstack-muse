@@ -39,16 +39,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch cursor/plugins main, and the commit main was generated from
+        id: fetch
         run: |
           .github/scripts/fetch-upstream "$RUNNER_TEMP/plugins"
           git fetch -q --depth 1 origin main
           old=$(git show origin/main:upstream | awk '$1 == "commit" {print $2}')
           .github/scripts/fetch-upstream "$RUNNER_TEMP/plugins-old" "$old"
+          echo "old=$old" >> "$GITHUB_OUTPUT"
       - name: Regenerate
         id: generate
         run: |
           ./generate "$RUNNER_TEMP/plugins" --since "$RUNNER_TEMP/plugins-old" 2>&1 | tee "$RUNNER_TEMP/generate.log"
           echo "version=$(awk '$1 == "version" {print $2}' upstream)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(awk '$1 == "commit" {print $2}' upstream)" >> "$GITHUB_OUTPUT"
           if grep -qE '^(hold|unused rewrite|unpinned:|unknown Cursor name)' "$RUNNER_TEMP/generate.log"; then echo "held=true" >> "$GITHUB_OUTPUT"; else echo "held=false" >> "$GITHUB_OUTPUT"; fi
       - name: Test
         run: python3 -m unittest discover -s tests -v
@@ -75,9 +78,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.generate.outputs.version }}
+          OLD: ${{ steps.fetch.outputs.old }}
+          NEW: ${{ steps.generate.outputs.commit }}
         run: |
           {
             echo "pstack $VERSION was generated, but the update is held. Held skills stay at their previous version, or are not shipped when new."
+            echo
+            echo "The report shows at most 40 changed lines per file. Read the whole upstream change at https://github.com/cursor/plugins/compare/$OLD...$NEW before you add a label."
             echo
             echo "- \`upstream changed <file> since its rewrites were reviewed\`: the lines under it changed next to a rewrite that still matches. If the Muse text still agrees with them, add the label \`upstream-reviewed\` to the pull request. If not, fix the rewrite in rewrites.md on main."
             echo "- a forbidden term under \`hold <skill>\`: new upstream text names something Muse lacks. Add a rewrite."
@@ -104,7 +111,8 @@ jobs:
 
   accept:
     # The owner read the changed lines and labelled the pull request. Pin the upstream
-    # commit that the branch was generated from, which is the text that was read.
+    # commit of the head that was labelled, which is the text that was read. If the branch
+    # moved since, the push is not a fast-forward and fails, so newer text is never pinned.
     if: >-
       github.event_name == 'pull_request' &&
       github.event.label.name == 'upstream-reviewed' &&
@@ -114,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref }}
+          ref: ${{ github.event.pull_request.head.sha }}
       - name: Accept the reviewed upstream files
         id: push
         run: |

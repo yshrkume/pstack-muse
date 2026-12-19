@@ -1,7 +1,7 @@
 # Written by ./generate --accept: the sha256 of each upstream file that a rewrite in
 # rewrites.md applies to, with model slugs masked. When upstream changes one, the skill
 # is held until someone reads the change and accepts it.
-9ca0a423d0a803e81882feaf3d0594d55ddd51911bef7fd80c577399f6fd909f skills/arena/SKILL.md
+1fbcbfc9c1cb8de695af616dff819e1f3d24cf025c7435bad9a4f048ba59c531 skills/arena/SKILL.md
 ffdb2db6d56b29518f50837d4e5d9194034bb3a767d77eb76efe82351ab1489c skills/automate-me/SKILL.md
 30ef0ac27612ecd16fdc081112113221d673053cef3f8603db11932193861211 skills/create-formal-verification-skill/SKILL.md
 d353973547bf8ad8977eca645f4cd4feaed0d32f4b43d1448f906b0a76c4d694 skills/create-verification-skill/SKILL.md
