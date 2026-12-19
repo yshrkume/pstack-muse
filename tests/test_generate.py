@@ -328,8 +328,8 @@ class Link(unittest.TestCase):
             write(os.path.join(self.repo, "skills", name, "SKILL.md"), f"# {name}\n")
         self.dest = os.path.join(self.tmp, "custom-skills")
 
-    def link(self):
-        return run("sh", os.path.join(self.repo, "link"), self.dest)
+    def link(self, *args):
+        return run("sh", os.path.join(self.repo, "link"), *args, self.dest)
 
     def test_links_prunes_and_keeps_the_users_own(self):
         os.makedirs(os.path.join(self.dest, "beta"))
@@ -344,6 +344,21 @@ class Link(unittest.TestCase):
         self.assertEqual(self.link().returncode, 0)
         self.assertFalse(os.path.lexists(os.path.join(self.dest, "alpha")), "a skill gone from the repo kept its link")
         self.assertTrue(os.path.islink(os.path.join(self.dest, "other")), "a link not into this repo was removed")
+
+    def test_remove_takes_out_only_this_checkouts_links(self):
+        self.assertEqual(self.link().returncode, 0)
+        shutil.rmtree(os.path.join(self.repo, "skills", "beta"))
+        write(os.path.join(self.dest, "mine", "SKILL.md"), "# mine\n")
+        os.symlink("/elsewhere", os.path.join(self.dest, "other"))
+        r = self.link("--remove")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        self.assertEqual(sorted(os.listdir(self.dest)), ["mine", "other"])
+        self.assertEqual(read(os.path.join(self.dest, "mine", "SKILL.md")), "# mine\n")
+        self.assertEqual(os.readlink(os.path.join(self.dest, "other")), "/elsewhere")
+        self.assertEqual(self.link("--remove").returncode, 0)
+        shutil.rmtree(self.dest)
+        self.assertEqual(self.link("--remove").returncode, 0)
+        self.assertFalse(os.path.exists(self.dest), "--remove made the folder it was taking links out of")
 
 
 if __name__ == "__main__":

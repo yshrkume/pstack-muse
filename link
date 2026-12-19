@@ -1,31 +1,41 @@
 #!/bin/sh
-# Link every skill in this checkout into Muse's custom skills folder.
+# Link every skill in this checkout into Muse's custom skills folder, or take
+# them out of it.
 #
-# usage: ./link [<custom skills folder>]   (default ~/workspace/custom-skills)
+# usage: ./link [<custom skills folder>]            (default ~/workspace/custom-skills)
+#        ./link --remove [<custom skills folder>]
 #
 # Muse loads custom skills only from ~/workspace/custom-skills. Each skill here
 # becomes a symlink there under its own name, so `git pull` updates them in
 # place. A link into this checkout whose skill is gone is removed. A folder of
-# your own with the same name is left alone, with a warning.
+# your own with the same name is left alone, with a warning. --remove deletes
+# every link into this checkout and leaves everything else.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
+remove=
+if [ "${1-}" = --remove ]; then
+  remove=1
+  shift
+fi
 dest=${1:-$HOME/workspace/custom-skills}
-mkdir -p "$dest"
-for skill in "$here"/skills/*/SKILL.md; do
-  [ -f "$skill" ] || continue
-  src=${skill%/SKILL.md}
-  target=$dest/${src##*/}
-  if [ -L "$target" ]; then
-    [ "$(readlink "$target")" = "$src" ] || ln -sfn "$src" "$target"
-  elif [ -e "$target" ]; then
-    echo "link: $target is your own; leaving it" >&2
-  else
-    ln -s "$src" "$target"
-  fi
-done
+if [ -z "$remove" ]; then
+  mkdir -p "$dest"
+  for skill in "$here"/skills/*/SKILL.md; do
+    [ -f "$skill" ] || continue
+    src=${skill%/SKILL.md}
+    target=$dest/${src##*/}
+    if [ -L "$target" ]; then
+      [ "$(readlink "$target")" = "$src" ] || ln -sfn "$src" "$target"
+    elif [ -e "$target" ]; then
+      echo "link: $target is your own; leaving it" >&2
+    else
+      ln -s "$src" "$target"
+    fi
+  done
+fi
 for target in "$dest"/*; do
   [ -L "$target" ] || continue
   case $(readlink "$target") in
-  "$here"/skills/*) [ -f "$(readlink "$target")/SKILL.md" ] || rm "$target" ;;
+  "$here"/skills/*) [ -z "$remove" ] && [ -f "$(readlink "$target")/SKILL.md" ] || rm "$target" ;;
   esac
 done
