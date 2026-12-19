@@ -18,7 +18,8 @@ pstack/skills/<name>/ into that layout:
    Cursor tool, model, path or plugin feature is held. Its previous output, if
    any, stays as it was, so an upstream release never ships a broken skill.
 
-Exit status: 0, or 1 with --strict when a skill was held or a rewrite went unused. Writes <out>/../upstream.
+Exit status: 0, or 1 with --strict when a skill was held, a rewrite went unused,
+or upstream's harness adapter names a Cursor term that forbidden does not know. Writes <out>/../upstream.
 
 To bump: check out cursor/plugins at the new release, run this on it, clear each
 held skill with a rewrite or an override, and commit skills/, upstream and the
@@ -64,7 +65,7 @@ def sha256(path):
 
 
 def read_config():
-    exclude, drop, attach = {}, [], {}
+    exclude, drop, attach, plain = {}, [], {}, set()
     with open(os.path.join(HERE, "config"), encoding="utf-8") as f:
         for line in f:
             line = line.split("#", 1)[0].strip()
@@ -78,9 +79,11 @@ def read_config():
             elif verb == "attach":
                 agent, skill = arg.split()
                 attach.setdefault(skill, []).append(agent)
+            elif verb == "plain":
+                plain.add(arg.strip())
             else:
                 die(f"config: unknown line {line!r}")
-    return exclude, drop, attach
+    return exclude, drop, attach, plain
 
 
 def read_forbidden():
@@ -120,6 +123,19 @@ def read_reviewed():
                     digest, rel = line.split(None, 1)
                     reviewed[rel] = digest
     return reviewed
+
+
+def adapter_names(checkout):
+    """The Cursor names in the first column of the tables in upstream's own harness adapter."""
+    path = os.path.join(checkout, "pstack", "docs", "harness", "claude-code.md")
+    names = set()
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                cells = line.strip().strip("|").split("|") if line.startswith("|") else []
+                if len(cells) >= 2 and not set(cells[0]) <= set("- :"):
+                    names.update(re.findall(r"`([^`]+)`", cells[0]))
+    return sorted(names)
 
 
 def frontmatter(text):
@@ -367,7 +383,7 @@ def main():
     src_root = os.path.join(checkout, "pstack", "skills")
     if not os.path.isdir(src_root):
         die(f"{src_root} is not a directory")
-    exclude, drop, attach = read_config()
+    exclude, drop, attach, plain = read_config()
     pats, rules, reviewed = read_forbidden(), read_rewrites(), read_reviewed()
     upstream = sorted(d for d in os.listdir(src_root) if os.path.isfile(os.path.join(src_root, d, "SKILL.md")))
     names = set(upstream)
@@ -400,6 +416,12 @@ def main():
             if (key, find) not in used and skill not in exclude and (skill in names or key == "*"):
                 print(f"unused rewrite in {key}: {find.splitlines()[0][:70]!r}")
                 unused += 1
+    # Upstream keeps its adapter's list of Cursor names current, so a name forbidden misses is a gap.
+    unknown = 0
+    for name in adapter_names(checkout):
+        if name not in plain and not any(p.search(f"`{name}`") for p in pats):
+            print(f"unknown Cursor name in docs/harness/claude-code.md: `{name}` (add it to forbidden, or to config as plain)")
+            unknown += 1
     version = json.load(open(os.path.join(checkout, "pstack", "plugin.json"))).get("version", "?")
     try:
         commit = subprocess.run(
@@ -410,7 +432,7 @@ def main():
     with open(os.path.join(os.path.dirname(out), "upstream"), "w", encoding="utf-8") as f:
         f.write(f"repository cursor/plugins\nversion {version}\ncommit {commit}\n")
     print(f"generated {len(made)} skills from pstack {version}, held {len(held)}")
-    if strict and (held or unused):
+    if strict and (held or unused or unknown):
         sys.exit(1)
 
 

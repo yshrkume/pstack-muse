@@ -38,3 +38,12 @@ cursor\.(sh|com)
 \b(subagents?|child(ren)?) on (a|another)\b[^.]*\bmodel\b|\bjudge model\b|\bfast, cheap model\b
 # Muse runs with the user's private context, so it never writes to a public repository itself.
 \b(issue|pull request)s? at https://github\.com/
+# Opening a PR through a host's own PR tool or the Origin CLI, which Muse lacks.
+\brun's PR tool\b|\borigin pr create\b|\bOrigin's CLI\b
+# Names shaped like a host's tool or command, known or not: CamelCase or a slash and a word, in code
+# quotes. The exceptions are code that the skills teach.
+`(?!(?:ReturnType|NoDeadlock|PeleError)`)[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+`
+`/(?!tmp`)[a-z][a-z0-9-]*`
+# Cursor names from upstream's harness adapter that no line above catches.
+\benvironment: "(cloud|local)"|\bcloud_base_branch\b|\bfile_attachments\b|\binherit-parent\b
+\b(claude|gemini|grok|gpt|composer)(-[a-z0-9]+)*-\*

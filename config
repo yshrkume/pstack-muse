@@ -13,3 +13,12 @@ drop poteto-mode/playbooks/shipping.md # same
 drop poteto-mode/playbooks/babysit.md # drives the dropped watch-pr poller
 drop poteto-mode/playbooks/worktree-cleanup.md # macOS disk cleanup for the machine Cursor runs on
 drop poteto-mode/references/bugbot-triage.md # serves only the dropped babysit playbook
+# plain <name>: a name in upstream's harness adapter, pstack/docs/harness/claude-code.md, that is
+# a placeholder or an ordinary word, not a Cursor term to forbid.
+plain /name # the adapter's placeholder for a slash command, which generate rewrites
+plain <model> <effort> # the adapter's placeholder
+plain claude-<family>-<version>-<effort>[-fast] # the adapter's placeholder
+plain opus high # the adapter's example of a role value
+plain auto # a role line's value, and an ordinary word elsewhere
+plain model: # a field of an agent file, which the Muse build does not ship
+plain resume # an ordinary word; Muse has subagent.resume

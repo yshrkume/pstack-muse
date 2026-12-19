@@ -364,6 +364,11 @@ Opening a PR does not start a babysit.
 ===
 Opening a PR does not start watching it.
 >>>
+<<<
+Open PRs ready, through the run's PR tool with `draft: false`. Without one, use `gh pr create` without `--draft`, or `origin pr create --status open` when Origin's CLI resolves the repository.
+===
+Open PRs ready, with `gh pr create` without `--draft`.
+>>>
 
 ## poteto-mode/playbooks/investigation.md
 <<<
@@ -444,4 +449,16 @@ Write a skill in `~/workspace/custom-skills/<name>/` from `/opt/muse/skills/cust
 read the Principles section of the
 ===
 read the Apply the principles section of the
+>>>
+
+## ketchup/SKILL.md
+<<<
+a chart or diagram from `/visualize`,
+===
+a chart or diagram drawn with code,
+>>>
+<<<
+a `/visualize` chart for numbers
+===
+a chart drawn with code for numbers
 >>>

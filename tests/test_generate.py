@@ -67,6 +67,10 @@ class CommittedSkills(unittest.TestCase):
             "model choice": "Spawn parallel subagents on a fast, cheap model, each taking a slice.",
             "excluded skill": "Run [setup-pstack](~/workspace/custom-skills/setup_pstack/SKILL.md) first.",
             "excluded skill folder": "Open [setup-pstack](~/workspace/custom-skills/setup_pstack) first.",
+            "host PR tool": "Open PRs ready, through the run's PR tool with `draft: false`.",
+            "unknown slash command": "Draw a chart with `/visualize`.",
+            "unknown CamelCase tool": "Ask with `AskFollowup` first.",
+            "adapter field": 'Spawn it with `environment: "cloud"`.',
         }
         for kind, sentence in leftovers.items():
             with self.subTest(kind), tempfile.TemporaryDirectory() as tmp:
@@ -158,6 +162,19 @@ class Generator(unittest.TestCase):
         r = self.generate()
         self.assertIn("hold kept (not generated)", r.stdout)
         self.assertIn("custom-skills/never/, which is not a generated skill", r.stdout)
+
+    def test_strict_fails_when_the_harness_adapter_names_a_term_forbidden_misses(self):
+        shutil.rmtree(os.path.join(self.up, "pstack", "skills", "dirty"))
+        doc = os.path.join(self.up, "pstack", "docs", "harness", "claude-code.md")
+        write(doc, "| Cursor | Claude Code |\n| --- | --- |\n| `Task` | `Agent` |\n")
+        self.assertEqual(self.generate("--strict").returncode, 0)
+        write(doc, read(doc) + "| `canvas_id: <id>` | Omit. |\n")
+        r = self.generate("--strict")
+        self.assertEqual(r.returncode, 1, "--strict passed with an adapter name forbidden does not know")
+        self.assertIn("unknown Cursor name in docs/harness/claude-code.md: `canvas_id: <id>`", r.stdout)
+        with open(f"{self.gen}/config", "a", encoding="utf-8") as f:
+            f.write("plain canvas_id: <id> # a test placeholder\n")
+        self.assertEqual(self.generate("--strict").returncode, 0, "a plain line did not clear the name")
 
     def test_helper_scripts_keep_the_executable_bit(self):
         sk = os.path.join(self.up, "pstack", "skills")
