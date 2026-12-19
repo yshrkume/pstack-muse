@@ -17,7 +17,7 @@ A user installs pstack-muse by asking Muse to clone the repository and run `link
 
 Preconditions: the baseline in [README.md](./README.md).
 
-- **Run.** `$V new`, then send the SKILL.md wrapper with marker `pmv${RUN}install` and the command from `$V script .claude/skills/verify-muse/vm/install.sh "$RUN" "$REF" "$URL"`. Then `$V wait 300 '^RESULT install '`, record the title, and save `chat-install`.
+- **Run.** `$V new`, then send the SKILL.md wrapper with marker `pmv${RUN}install` and the command from `$V script .agents/skills/verify-muse/vm/install.sh "$RUN" "$REF" "$URL"`. Then `$V wait 300 '^RESULT install '`, record the title, and save `chat-install`.
 - **Judge.** Pass when the reply ends with `RESULT install PASS` and its `head`, `skills` and `digest` lines equal those in `expect.txt` (`grep -F` each line in `chat-install.txt`). Each `FAIL` line says what failed: a file without the executable bit is `install-scripts`, and a `link` or `staged` line is `install-link` or `install-stage`. A failed `install-scripts` alone does not block Discovery and Behavior, which run no helper.
 - **Keep the chat.** [Update](./update.md) runs its second turn here.
 

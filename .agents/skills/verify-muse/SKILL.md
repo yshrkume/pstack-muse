@@ -30,7 +30,7 @@ The commit must be on GitHub, because Muse clones it from there. Push a branch f
 ## Doctor
 
 ```sh
-V=.claude/skills/verify-muse/scripts/muse-ui
+V=.agents/skills/verify-muse/scripts/muse-ui
 $V panel
 $V doctor
 ```
@@ -111,4 +111,4 @@ Leave `~/.cache/pstack-muse-verify/` on your Mac, which holds the compiled helpe
 
 ## Feature map
 
-[features/README.md](features/README.md) indexes the recipes, in the order a full run takes them. Keep it current with `/pstack:maintain-verification-skill` when the repository or the Muse app changes.
+[features/README.md](features/README.md) indexes the recipes, in the order a full run takes them. Keep it current with the pstack **maintain-verification-skill** skill when the repository or the Muse app changes.
