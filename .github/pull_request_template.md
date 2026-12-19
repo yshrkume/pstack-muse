@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] I changed the rules, not `skills/`. `./generate` writes `skills/`, and CI fails on a hand edit.
-- [ ] I regenerated from the commit in `upstream` and committed `skills/` with the rules (README, How it is made).
+- [ ] I regenerated from the commit in `upstream` and committed `skills/` and `SKILLS.md` with the rules (CONTRIBUTING.md, Make a change).
 - [ ] `python3 -m unittest discover -s tests` passes.
 - [ ] `./generate --check` passes.
 
