@@ -152,7 +152,7 @@ class Generator(unittest.TestCase):
 
     def test_strict_fails_on_a_rewrite_that_no_longer_applies(self):
         shutil.rmtree(os.path.join(self.up, "pstack", "skills", "dirty"))
-        self.assertEqual(self.generate("--strict").returncode, 0)
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
         with open(f"{self.gen}/rewrites.md", "a", encoding="utf-8") as f:
             f.write("\n## kept/SKILL.md\n<<<\nText upstream reworded.\n===\nMuse text.\n>>>\n")
         r = self.generate("--strict")
@@ -169,7 +169,7 @@ class Generator(unittest.TestCase):
     def test_strict_fails_when_the_harness_adapter_names_a_term_forbidden_misses(self):
         shutil.rmtree(os.path.join(self.up, "pstack", "skills", "dirty"))
         doc = self.adapter
-        self.assertEqual(self.generate("--strict").returncode, 0)
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
         write(doc, read(doc) + "| `canvas_id: <id>` | Omit. |\n")
         r = self.generate("--strict")
         self.assertEqual(r.returncode, 1, "--strict passed with an adapter name forbidden does not know")
@@ -184,6 +184,36 @@ class Generator(unittest.TestCase):
         r = self.generate("--strict")
         self.assertEqual(r.returncode, 1, "--strict passed without the adapter it checks against")
         self.assertIn("no table in pstack/docs/harness/claude-code.md", r.stdout)
+
+    def test_a_change_next_to_a_rewrite_holds_the_skill_until_accepted(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        shutil.rmtree(f"{sk}/dirty")
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        self.assertIn("skills/fixed/SKILL.md", read(f"{self.gen}/rewrites.lock"))
+        old = os.path.join(self.tmp, "old")
+        shutil.copytree(self.up, old)
+        with open(f"{sk}/fixed/SKILL.md", "a", encoding="utf-8") as f:
+            f.write("Give each subagent its own worktree.\n")
+        r = run(sys.executable, os.path.join(self.gen, "generate"), "--strict", "--since", old, self.up)
+        self.assertEqual(r.returncode, 1, "a change next to a rewrite passed")
+        self.assertIn("hold fixed (keeping the previous version)", r.stdout)
+        self.assertIn("upstream changed skills/fixed/SKILL.md since its rewrites were reviewed", r.stdout)
+        self.assertIn("    +Give each subagent its own worktree.", r.stdout, "the report does not show the changed line")
+        self.assertNotIn("worktree", read(f"{self.out}/fixed/SKILL.md"), "the held skill was replaced")
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        self.assertIn("worktree", read(f"{self.out}/fixed/SKILL.md"))
+
+    def test_a_new_model_slug_keeps_the_rewrite_and_its_pin(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        shutil.rmtree(f"{sk}/dirty")
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent on `claude-opus-5-5-high-fast`.\n"))
+        write(f"{self.gen}/rewrites.md",
+              "## fixed/SKILL.md\n<<<\nSpawn a `Task` subagent on `claude-opus-5-5-high-fast`.\n===\nStart a child with `subagent.spawn`.\n>>>\n")
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent on `claude-opus-6-xhigh`.\n"))
+        r = self.generate("--strict")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("subagent.spawn", read(f"{self.out}/fixed/SKILL.md"))
 
     def test_helper_scripts_keep_the_executable_bit(self):
         sk = os.path.join(self.up, "pstack", "skills")

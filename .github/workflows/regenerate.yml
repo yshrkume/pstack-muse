@@ -1,41 +1,55 @@
 name: regenerate
 
 # Renovate opens a pull request when cursor/plugins main has a new pstack version
-# (renovate.json). Renovate edits only the version line of upstream, so this job
-# regenerates skills/ from cursor/plugins main on that branch and pushes the result.
+# (renovate.json). Renovate edits only the version line of upstream, so the
+# regenerate job regenerates skills/ from cursor/plugins main on that branch and
+# pushes the result.
 # GitHub holds the pull_request run of check for a push made with GITHUB_TOKEN as
-# "action_required", so the job approves that run. Renovate turns on GitHub's
+# "action_required", so each job approves that run. Renovate turns on GitHub's
 # auto-merge, which merges the pull request once check passes on the new head.
-# A held skill or a rewrite that matches nothing fails check, which runs
-# generate --strict, so the pull request stays open. renovate.json ignores this job's commits, so Renovate still rebases the
-# branch after a fix lands on main, and this job runs again.
+# check runs generate --strict, so the pull request stays open while a skill is
+# held or a rewrite matches nothing. renovate.json ignores these jobs' commits, so
+# Renovate still rebases the branch after a fix lands on main, and regenerate runs
+# again.
+# A skill is also held when upstream changed a file that a rewrite applies to
+# (rewrites.lock). The report prints the changed lines. When the Muse text still
+# agrees with them, the label upstream-reviewed runs the accept job, which pins
+# the new text and lets check pass.
 
 on:
   push:
     branches: ["renovate/pstack-*"]
+  pull_request:
+    types: [labeled]
 
 permissions:
   contents: write
   actions: write
   issues: write
+  pull-requests: write
 
 concurrency:
-  group: regenerate-${{ github.ref }}
+  group: regenerate-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   regenerate:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch cursor/plugins main
-        run: .github/scripts/fetch-upstream "$RUNNER_TEMP/plugins"
+      - name: Fetch cursor/plugins main, and the commit main was generated from
+        run: |
+          .github/scripts/fetch-upstream "$RUNNER_TEMP/plugins"
+          git fetch -q --depth 1 origin main
+          old=$(git show origin/main:upstream | awk '$1 == "commit" {print $2}')
+          .github/scripts/fetch-upstream "$RUNNER_TEMP/plugins-old" "$old"
       - name: Regenerate
         id: generate
         run: |
-          ./generate "$RUNNER_TEMP/plugins" 2>&1 | tee "$RUNNER_TEMP/generate.log"
+          ./generate "$RUNNER_TEMP/plugins" --since "$RUNNER_TEMP/plugins-old" 2>&1 | tee "$RUNNER_TEMP/generate.log"
           echo "version=$(awk '$1 == "version" {print $2}' upstream)" >> "$GITHUB_OUTPUT"
-          if grep -qE '^(hold|unused rewrite) ' "$RUNNER_TEMP/generate.log"; then echo "held=true" >> "$GITHUB_OUTPUT"; else echo "held=false" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(hold|unused rewrite|unpinned:|unknown Cursor name)' "$RUNNER_TEMP/generate.log"; then echo "held=true" >> "$GITHUB_OUTPUT"; else echo "held=false" >> "$GITHUB_OUTPUT"; fi
       - name: Test
         run: python3 -m unittest discover -s tests -v
       - name: Commit and push
@@ -55,34 +69,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.push.outputs.sha }}
-        run: |
-          # Without an open pull request there is no run to approve; Renovate's
-          # pull request then starts check on this head itself.
-          for _ in $(seq 18); do
-            sleep 10
-            run=$(gh run list --workflow check.yml --commit "$SHA" --event pull_request --json databaseId,conclusion --jq '.[0] | select(.conclusion == "action_required") | .databaseId')
-            if [ -n "$run" ]; then
-              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/approve"
-              echo "approved run $run"
-              exit 0
-            fi
-          done
-          echo "no held check run for $SHA"
-      - name: Report held skills and unused rewrites
+        run: .github/scripts/approve-check "$SHA"
+      - name: Report what held the update
         if: steps.generate.outputs.held == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.generate.outputs.version }}
         run: |
           {
-            echo "pstack $VERSION was generated, but some skills were held at their previous version (or not shipped when new), or some rewrites matched nothing."
-            echo "Fix a held skill with a rewrite in rewrites.md or an override. Reword an unused rewrite against the new upstream text, and check that the sentences around it still agree with it. Then regenerate."
+            echo "pstack $VERSION was generated, but the update is held. Held skills stay at their previous version, or are not shipped when new."
+            echo
+            echo "- \`upstream changed <file> since its rewrites were reviewed\`: the lines under it changed next to a rewrite that still matches. If the Muse text still agrees with them, add the label \`upstream-reviewed\` to the pull request. If not, fix the rewrite in rewrites.md on main."
+            echo "- a forbidden term under \`hold <skill>\`: new upstream text names something Muse lacks. Add a rewrite."
+            echo "- \`unused rewrite\`: upstream reworded or removed the text. Reword the rewrite against the new text, or delete it."
+            echo "- \`unknown Cursor name\`: upstream's harness adapter names a term forbidden misses. Add it to forbidden, or to config as plain."
             echo
             echo '```'
-            grep -E '^(hold |  |unused rewrite )' "$RUNNER_TEMP/generate.log"
+            grep -E '^(hold |  |unused rewrite |unpinned: |unknown Cursor name)' "$RUNNER_TEMP/generate.log"
             echo '```'
           } > "$RUNNER_TEMP/body.md"
-          title="pstack $VERSION: held skills or unused rewrites"
+          title="pstack $VERSION: held update"
           # A later run for the same version can find other blockers, so an open issue takes the current report.
           open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"; exit 0; fi
@@ -95,3 +101,42 @@ jobs:
           title="regenerate failed on $GITHUB_REF_NAME"
           if [ -n "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then exit 0; fi
           gh issue create --title "$title" --body "See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. The pull request stays open and is not merged."
+
+  accept:
+    # The owner read the changed lines and labelled the pull request. Pin the upstream
+    # commit that the branch was generated from, which is the text that was read.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.label.name == 'upstream-reviewed' &&
+      startsWith(github.head_ref, 'renovate/pstack-') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - name: Accept the reviewed upstream files
+        id: push
+        run: |
+          commit=$(awk '$1 == "commit" {print $2}' upstream)
+          .github/scripts/fetch-upstream "$RUNNER_TEMP/plugins" "$commit"
+          ./generate "$RUNNER_TEMP/plugins" --accept --strict
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "chore: accept the reviewed upstream files"
+          git push origin "HEAD:$GITHUB_HEAD_REF"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Approve check on the new head
+        if: steps.push.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.push.outputs.sha }}
+        run: .github/scripts/approve-check "$SHA"
+      - name: Remove the label
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR" --remove-label upstream-reviewed

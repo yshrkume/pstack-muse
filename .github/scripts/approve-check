@@ -1,0 +1,17 @@
+#!/bin/sh
+# usage: approve-check <sha>
+# GitHub holds the pull_request run of check for a push made with GITHUB_TOKEN as
+# "action_required". Approve it. Without an open pull request there is no run to
+# approve, and Renovate's pull request then starts check on this head itself.
+set -eu
+sha=$1
+for _ in $(seq 18); do
+  sleep 10
+  run=$(gh run list --workflow check.yml --commit "$sha" --event pull_request --json databaseId,conclusion --jq '.[0] | select(.conclusion == "action_required") | .databaseId')
+  if [ -n "$run" ]; then
+    gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/approve"
+    echo "approved run $run"
+    exit 0
+  fi
+done
+echo "no held check run for $sha"

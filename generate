@@ -18,8 +18,15 @@ pstack/skills/<name>/ into that layout:
    Cursor tool, model, path or plugin feature is held. Its previous output, if
    any, stays as it was, so an upstream release never ships a broken skill.
 
-Exit status: 0, or 1 with --strict when a skill was held, a rewrite went unused,
-or upstream's harness adapter names a Cursor term that forbidden does not know. Writes <out>/../upstream.
+Exit status: 0, or 1 with --strict when a skill was held, a rewrite went unused
+or has no pin, or upstream's harness adapter names a Cursor term that forbidden
+does not know. Writes <out>/../upstream.
+
+rewrites.lock pins the sha256 of each upstream file a rewrite applies to, with
+model slugs masked. A rewrite changes one sentence, so when upstream changes the
+file around it, the skill is held: the Muse sentence may no longer agree with its
+neighbours. --since <old checkout> prints the lines that changed. Read them, fix
+a rewrite if needed, then run with --accept to pin the new text.
 
 To bump: check out cursor/plugins at the new release, run this on it, clear each
 held skill with a rewrite or an override, and commit skills/, upstream and the
@@ -31,6 +38,7 @@ frontmatter, no forbidden term, no dangling relative link and no link to a skill
 that is not generated. It prints one line per problem and exits 1 when there
 is any.
 """
+import difflib
 import hashlib
 import json
 import os
@@ -40,6 +48,11 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+LOCK = os.path.join(HERE, "rewrites.lock")
+# A model slug. Muse cannot pick a model, so a rule never keeps one, and a slug that upstream
+# changes is no reason to stop: a find text matches any slug where it names one, and a pin
+# ignores slugs.
+SLUG = r"\b(?:claude|gemini|gpt|grok|composer)-[a-z0-9][a-z0-9.-]*[a-z0-9]"
 SKILLS_HOME = "~/workspace/custom-skills"
 CONNECTORS = """
 ## Available connectors
@@ -203,14 +216,50 @@ def link_rewrites(text, names):
     return text
 
 
+def finder(find):
+    """A find text as a regex that matches any model slug where the text names one."""
+    parts = re.split(SLUG, find)
+    return re.compile(SLUG.join(re.escape(p) for p in parts))
+
+
+def masked(text):
+    return re.sub(SLUG, "<model>", text)
+
+
+def read_lock():
+    lock = {}
+    if os.path.exists(LOCK):
+        with open(LOCK, encoding="utf-8") as f:
+            for line in f:
+                if line.strip() and not line.startswith("#"):
+                    digest, path = line.split(None, 1)
+                    lock[path.strip()] = digest
+    return lock
+
+
+def write_lock(pins):
+    with open(LOCK, "w", encoding="utf-8") as f:
+        f.write(
+            "# Written by ./generate --accept: the sha256 of each upstream file that a rewrite in\n"
+            "# rewrites.md applies to, with model slugs masked. When upstream changes one, the skill\n"
+            "# is held until someone reads the change and accepts it.\n"
+        )
+        for path in sorted(pins):
+            f.write(f"{pins[path]} {path}\n")
+
+
 def rewrite_md(skill, rel, text, rules, used, names):
+    """Returns the Muse text, and whether any rewrite applied."""
+    hit = False
     for key in (f"{skill}/{rel}", "*"):
         for find, replace in rules.get(key, []):
-            if find in text:
-                text = text.replace(find, replace)
+            pattern = finder(find)
+            if pattern.search(text):
+                text = pattern.sub(lambda m: replace, text)
                 used.add((key, find))
+                hit = True
     text = link_rewrites(text, names)
-    return "\n".join(line.rstrip() for line in text.splitlines()) + "\n"
+    return "\n".join(line.rstrip() for line in text.splitlines()) + "\n", hit
 
 
 def dropped(rel_from_skills, drop):
@@ -218,18 +267,29 @@ def dropped(rel_from_skills, drop):
 
 
 def build(skill, src, names, rules, reviewed, drop, used, agents):
-    """Returns (files: {rel: bytes}, problems: [str])."""
-    files, problems = {}, []
+    """Returns (files: {rel: bytes}, problems: [str], pins: {upstream path: sha256}).
+
+    pins names each upstream file a rewrite applied to, keyed from pstack/.
+    """
+    files, problems, pins = {}, [], {}
     meta = {}
+
+    def pin(path, raw):
+        pins[os.path.relpath(path, os.path.join(src, "..", ".."))] = hashlib.sha256(masked(raw).encode()).hexdigest()
+
     # An agent type the skill spawns becomes a brief its children read.
     for agent in agents:
         path = os.path.join(src, "..", "..", "agents", f"{agent}.md")
         if not os.path.exists(path):
             problems.append(f"agents/{agent}.md is gone upstream")
             continue
-        _, text = frontmatter(open(path, encoding="utf-8").read())
+        raw = open(path, encoding="utf-8").read()
+        _, text = frontmatter(raw)
         rel = f"references/{agent}.md"
-        files[rel] = rewrite_md(skill, rel, text, rules, used, names).encode()
+        text, hit = rewrite_md(skill, rel, text, rules, used, names)
+        if hit:
+            pin(path, raw)
+        files[rel] = text.encode()
     for root, dirs, fnames in os.walk(src):
         dirs.sort()
         for fname in sorted(fnames):
@@ -253,10 +313,12 @@ def build(skill, src, names, rules, reviewed, drop, used, agents):
                     files[rel] = f.read()
                 continue
             with open(path, encoding="utf-8") as f:
-                text = f.read()
+                raw = text = f.read()
             if rel == "SKILL.md":
                 meta, text = frontmatter(text)
-            text = rewrite_md(skill, rel, text, rules, used, names)
+            text, hit = rewrite_md(skill, rel, text, rules, used, names)
+            if hit:
+                pin(path, raw)
             if rel == "SKILL.md" and "## Available connectors" not in text:
                 text = text.rstrip("\n") + "\n" + CONNECTORS
             files[rel] = text.encode()
@@ -267,7 +329,11 @@ def build(skill, src, names, rules, reviewed, drop, used, agents):
         body = f"# {skill.replace('-', ' ').title()}\n\n{body}"
         files["SKILL.md"] = body.encode()
         title = re.search(r"^# (.+)$", body, re.M)
-    desc = rewrite_md(skill, "description", meta.get("description", ""), rules, used, names).strip()
+    desc, hit = rewrite_md(skill, "description", meta.get("description", ""), rules, used, names)
+    desc = desc.strip()
+    if hit:
+        skill_md = os.path.join(src, "SKILL.md")
+        pin(skill_md, open(skill_md, encoding="utf-8").read())
     if not desc:
         problems.append(f"{skill}/SKILL.md has no description")
     files["skill.yaml"] = (
@@ -279,7 +345,17 @@ def build(skill, src, names, rules, reviewed, drop, used, agents):
         'category: "Work and knowledge"\n'
         "include_in_prompt: false\n"
     ).encode()
-    return files, problems
+    return files, problems, pins
+
+
+def changed_lines(old_root, path):
+    """The lines of an upstream file that changed since the checkout at old_root, for a reviewer."""
+    old_path = os.path.join(old_root, "pstack", path)
+    new_path = os.path.join(SRC_ROOT, path)
+    old = masked(open(old_path, encoding="utf-8").read()).splitlines() if os.path.exists(old_path) else []
+    new = masked(open(new_path, encoding="utf-8").read()).splitlines()
+    lines = [l for l in difflib.unified_diff(old, new, lineterm="", n=0) if not l.startswith(("---", "+++", "@@"))]
+    return lines[:40] + ([f"... {len(lines) - 40} more lines"] if len(lines) > 40 else [])
 
 
 def dangling_links(files):
@@ -382,20 +458,28 @@ def main():
     args = sys.argv[1:]
     if args[:1] == ["--check"]:
         sys.exit(check(os.path.abspath(args[1]) if len(args) > 1 else os.path.join(HERE, "skills")))
-    strict = "--strict" in args
-    args = [a for a in args if a != "--strict"]
+    strict, accept = "--strict" in args, "--accept" in args
+    args = [a for a in args if a not in ("--strict", "--accept")]
+    since = None
+    if "--since" in args:
+        i = args.index("--since")
+        since = os.path.abspath(args[i + 1])
+        del args[i : i + 2]
     out = os.path.join(HERE, "skills")
     if "--out" in args:
         i = args.index("--out")
         out = os.path.abspath(args[i + 1])
         del args[i : i + 2]
     if len(args) != 1:
-        die("usage: ./generate <cursor/plugins checkout> [--out <dir>] [--strict]")
+        die("usage: ./generate <cursor/plugins checkout> [--out <dir>] [--strict] [--accept] [--since <old checkout>]")
     checkout = os.path.abspath(args[0])
     src_root = os.path.join(checkout, "pstack", "skills")
     if not os.path.isdir(src_root):
         die(f"{src_root} is not a directory")
+    global SRC_ROOT
+    SRC_ROOT = os.path.join(checkout, "pstack")
     exclude, drop, attach, plain = read_config()
+    lock, pinned, unpinned = read_lock(), {}, []
     pats, rules, reviewed = read_forbidden(), read_rewrites(), read_reviewed()
     upstream = sorted(d for d in os.listdir(src_root) if os.path.isfile(os.path.join(src_root, d, "SKILL.md")))
     names = set(upstream)
@@ -406,7 +490,17 @@ def main():
         if skill in exclude:
             continue
         src = os.path.join(src_root, skill)
-        files, problems = build(skill, src, names, rules, reviewed, drop, used, attach.get(skill, []))
+        files, problems, pins = build(skill, src, names, rules, reviewed, drop, used, attach.get(skill, []))
+        pinned.update(pins)
+        for path, digest in sorted(pins.items()):
+            if accept or lock.get(path) == digest:
+                continue
+            if path not in lock:
+                unpinned.append(path)
+                continue
+            problems.append(f"upstream changed {path} since its rewrites were reviewed")
+            if since:
+                problems += [f"    {line}" for line in changed_lines(since, path)]
         problems += forbidden_hits(files, pats) + dangling_links(files) + unknown_skills(files, wanted)
         if problems:
             kept = "keeping the previous version" if os.path.isdir(os.path.join(out, snake(skill))) else "not generated"
@@ -428,6 +522,10 @@ def main():
             if (key, find) not in used and skill not in exclude and (skill in names or key == "*"):
                 print(f"unused rewrite in {key}: {find.splitlines()[0][:70]!r}")
                 unused += 1
+    for path in unpinned:
+        print(f"unpinned: {path} has rewrites but no line in rewrites.lock (read it, then run ./generate --accept)")
+    if accept:
+        write_lock(pinned)
     # Upstream keeps its adapter's list of Cursor names current, so a name forbidden misses is a gap.
     unknown = 0
     adapter = adapter_names(checkout)
@@ -448,7 +546,7 @@ def main():
     with open(os.path.join(os.path.dirname(out), "upstream"), "w", encoding="utf-8") as f:
         f.write(f"repository cursor/plugins\nversion {version}\ncommit {commit}\n")
     print(f"generated {len(made)} skills from pstack {version}, held {len(held)}")
-    if strict and (held or unused or unknown):
+    if strict and (held or unused or unknown or unpinned):
         sys.exit(1)
 
 

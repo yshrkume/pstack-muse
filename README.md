@@ -55,13 +55,18 @@ With no seat, the skills run your own model and say that every voice shares it. 
 
 2. It replaces a file with `overrides/<name>/<path>` when `overrides/REVIEWED` holds the sha256 of the upstream file it was written against.
 
-3. It applies the exact-text rewrites in `rewrites.md`, then turns skill references into links.
+3. It applies the exact-text rewrites in `rewrites.md`, then turns skill references into links. A model name in a rewrite matches any model name, because Muse cannot pick one.
+
+   `rewrites.lock` pins each upstream file that a rewrite applies to. When upstream changes one, the skill is held, because the Muse sentence may no longer agree with the sentences around it. `./generate <checkout> --accept` pins the new text after someone reads it.
 
 4. It checks the result against `forbidden`. A skill that still names a Claude Code or Cursor feature, or one person's machine, is held: its previous version stays, and a new skill is not shipped.
 
 `./generate --check` is the contract every committed skill meets. CI runs it, the tests, and a fresh generation from the commit in `upstream` that must match `skills/` byte for byte.
 
-Renovate watches the version in `pstack/plugin.json` on cursor/plugins main (`renovate.json`). For a new pstack release, it opens a pull request that changes the version in `upstream`. The `regenerate` workflow then regenerates `skills/` on that branch and pushes the result. When `check` passes, GitHub merges the pull request, and the `tag` workflow tags `pstack-<version>`. A held skill, a rewrite that matches nothing, or a failure is reported in an issue, and the pull request stays open until a fix lands on `main`. Renovate then rebases it, and the workflow regenerates again.
+Renovate watches the version in `pstack/plugin.json` on cursor/plugins main (`renovate.json`). For a new pstack release, it opens a pull request that changes the version in `upstream`. The `regenerate` workflow then regenerates `skills/` on that branch and pushes the result. When `check` passes, GitHub merges the pull request, and the `tag` workflow tags `pstack-<version>`. A held skill, a rewrite that matches nothing, or a failure is reported in an issue, and the pull request stays open.
+
+- When upstream changed a pinned file, the issue prints the changed lines. If the Muse text still agrees with them, add the label `upstream-reviewed` to the pull request. The workflow pins the new text, and the pull request merges.
+- Otherwise, fix the rules on `main`. Renovate then rebases the pull request, and the workflow regenerates again.
 
 ## License
 
