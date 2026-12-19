@@ -245,6 +245,23 @@ class Generator(unittest.TestCase):
         self.assertIn("hold fixed", r.stdout)
         self.assertEqual(read(f"{self.gen}/rewrites.lock"), lock, "--accept pinned the text of a skill it held")
 
+    def test_a_shared_agent_keeps_the_digest_of_the_skill_that_was_written(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        shutil.rmtree(f"{sk}/dirty")
+        agent = os.path.join(self.up, "pstack", "agents", "helper.md")
+        write(agent, "---\nname: helper\n---\nOpen the `Task` tool.\n")
+        with open(f"{self.gen}/config", "a", encoding="utf-8") as f:
+            f.write("attach helper fixed # test\nattach helper kept # test\n")
+        write(f"{self.gen}/rewrites.md", read(f"{self.gen}/rewrites.md") + "\n## *\n<<<\nthe `Task` tool\n===\na child\n>>>\n")
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        write(agent, "---\nname: helper\n---\nOpen the `Task` tool, then report.\n")
+        # fixed sorts before kept; kept is held, and must not put back the old digest.
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nThen use `TodoWrite`.\n"))
+        self.assertEqual(self.generate("--accept").returncode, 0)
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nVersion one.\n"))
+        r = self.generate("--strict")
+        self.assertEqual(r.returncode, 0, "the held skill put back the old digest of a shared agent: " + r.stdout)
+
     def test_the_report_keeps_changed_lines_that_look_like_diff_headers(self):
         sk = os.path.join(self.up, "pstack", "skills")
         shutil.rmtree(f"{sk}/dirty")

@@ -513,7 +513,10 @@ def main():
             for p in problems:
                 print(f"  {p}")
             # A held skill keeps its previous version, so it keeps the pins that version was reviewed at.
-            pinned.update({path: lock[path] for path in pins if path in lock})
+            # A skill written in the same run, sharing a file, wins: its digest is the newer review.
+            for path in pins:
+                if path in lock:
+                    pinned.setdefault(path, lock[path])
             continue
         pinned.update({path: pins[path] for path in hits})
         write_skill(out, snake(skill), files, src)
