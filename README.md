@@ -1,5 +1,7 @@
 # pstack-muse
 
+[![check](https://github.com/yshrkume/pstack-muse/actions/workflows/check.yml/badge.svg)](https://github.com/yshrkume/pstack-muse/actions/workflows/check.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack) skills, rebuilt for Meta's Muse app. They make Muse plan before it builds, and prove that a change works before it reports back.
 
 Every step on this page is a message that you paste into a new side chat in Muse.
