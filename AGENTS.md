@@ -1,6 +1,6 @@
 # pstack-muse
 
-[README.md](README.md) explains what this repository makes and how `generate` makes it.
+[README.md](README.md) explains what this repository makes and how to install it. [CONTRIBUTING.md](CONTRIBUTING.md) explains how `generate` makes it.
 
 ## Checks
 
