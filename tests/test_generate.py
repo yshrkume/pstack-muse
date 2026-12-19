@@ -1,5 +1,4 @@
 """Tests for ./generate and ./link. Run: python3 -m unittest discover -s tests"""
-import hashlib
 import json
 import os
 import shutil
@@ -63,7 +62,7 @@ class CommittedSkills(unittest.TestCase):
             "project-local": "This skill generates a project-local skill.",
             "Cursor built-in": "Use `create-skill` alone, no mining required.",
             "dropped playbook": "Opening a PR does not start a babysit.",
-            "renamed heading": "Push back if the premise is wrong (see Autonomy).",
+            "worker.md kickoff": "The first line of its kickoff is `Read <path>/worker.md before anything else.`",
             "model choice": "Spawn parallel subagents on a fast, cheap model, each taking a slice.",
             "excluded skill": "Run [setup-pstack](~/workspace/custom-skills/setup_pstack/SKILL.md) first.",
             "excluded skill folder": "Open [setup-pstack](~/workspace/custom-skills/setup_pstack) first.",
@@ -106,7 +105,7 @@ class Generator(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.gen = os.path.join(self.tmp, "gen")
         self.up = os.path.join(self.tmp, "up")
-        os.makedirs(os.path.join(self.gen, "overrides", "overridden"))
+        os.makedirs(self.gen)
         for f in ("generate", "forbidden"):
             shutil.copy(os.path.join(ROOT, f), self.gen)
         sk = os.path.join(self.up, "pstack", "skills")
@@ -118,14 +117,10 @@ class Generator(unittest.TestCase):
         write(f"{sk}/dirty/SKILL.md", skill("dirty", "Dirty.", "# Dirty\n\nOpen a todolist with `TodoWrite`.\n"))
         write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent.\n"))
         write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nVersion one.\n"))
-        write(f"{sk}/overridden/SKILL.md", skill("overridden", "Over.", "# Over\n\nUse the `Agent` tool.\n"))
         write(f"{sk}/never/SKILL.md", skill("never", "Never.", "# Never\n\nFine text.\n"))
         write(f"{self.gen}/rewrites.md",
               "## fixed/SKILL.md\n<<<\nSpawn a `Task` subagent.\n===\nStart a child with `subagent.spawn`.\n>>>\n")
         write(f"{self.gen}/config", "exclude never # a reason\n")
-        write(f"{self.gen}/overrides/overridden/SKILL.md", "# Over\n\n- Start a child with `subagent.spawn`.\n")
-        digest = hashlib.sha256(open(f"{sk}/overridden/SKILL.md", "rb").read()).hexdigest()
-        write(f"{self.gen}/overrides/REVIEWED", f"{digest} overridden/SKILL.md\n")
         self.out = os.path.join(self.gen, "skills")
 
     def generate(self, *extra):
@@ -146,7 +141,6 @@ class Generator(unittest.TestCase):
         self.assertFalse(os.path.exists(f"{self.out}/dirty"))
         self.assertIn("hold dirty (not generated)", log)
         self.assertFalse(os.path.exists(f"{self.out}/never"), "an excluded skill was generated")
-        self.assertIn("subagent.spawn", read(f"{self.out}/overridden/SKILL.md"), "the override was not used")
         self.assertIn("version 9.9.9\n", read(os.path.join(self.gen, "upstream")))
         self.assertEqual(self.generate("--strict").returncode, 1, "--strict passed with a held skill")
 
@@ -282,6 +276,14 @@ class Generator(unittest.TestCase):
         write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent. Use a composer-free layout.\n"))
         self.assertEqual(self.generate("--strict").returncode, 1, "a changed file name passed as a model slug")
 
+    def test_a_rule_that_deletes_a_paragraph_leaves_one_blank_line(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nBefore.\n\nPick `claude-opus-5-5-high-fast`.\n\nAfter.\n"))
+        with open(f"{self.gen}/rewrites.md", "a", encoding="utf-8") as f:
+            f.write("\n## kept/SKILL.md\n<<<\nPick `claude-opus-5-5-high-fast`.\n===\n>>>\n")
+        self.assertEqual(self.generate().returncode, 0)
+        self.assertIn("Before.\n\nAfter.\n", read(f"{self.out}/kept/SKILL.md"))
+
     def test_helper_scripts_keep_the_executable_bit(self):
         sk = os.path.join(self.up, "pstack", "skills")
         write(f"{sk}/clean-one/scripts/run", "#!/bin/sh\necho hi\n")
@@ -295,15 +297,12 @@ class Generator(unittest.TestCase):
         self.assertEqual(self.generate().returncode, 0)
         sk = os.path.join(self.up, "pstack", "skills")
         write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\nVersion two asks with `AskUserQuestion`.\n"))
-        with open(f"{sk}/overridden/SKILL.md", "a", encoding="utf-8") as f:
-            f.write("Now with more.\n")
         shutil.rmtree(f"{sk}/clean-one")
         r = self.generate()
         log = r.stdout + r.stderr
         self.assertEqual(r.returncode, 0, log)
         self.assertIn("Version one.", read(f"{self.out}/kept/SKILL.md"))
         self.assertIn("hold kept (keeping the previous version)", log)
-        self.assertIn("overridden/SKILL.md changed upstream since its override was reviewed", log)
         self.assertFalse(os.path.exists(f"{self.out}/clean_one"), "a skill gone upstream kept its folder")
 
 

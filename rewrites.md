@@ -336,11 +336,6 @@ Drive a long or stubborn hunt with Cursor's `/loop` command.
 ===
 Keep iterating on a long or stubborn hunt until runtime evidence settles it or you reach a real blocker. Use a `cron.add` job only when the user asked for a schedule.
 >>>
-<<<
-via the control skill (Non-negotiables)
-===
-via the control skill (Start every task)
->>>
 
 ## poteto-mode/playbooks/eval.md
 <<<
@@ -375,11 +370,6 @@ Open PRs ready, with `gh pr create` without `--draft`.
 No PR, no babysit, no `architect`
 ===
 No PR, no `architect`
->>>
-<<<
-(see Autonomy)
-===
-(see Act without asking)
 >>>
 
 ## poteto-mode/playbooks/session-pickup.md
@@ -444,13 +434,6 @@ Write a project-local skill with frontmatter that names the area and says when t
 Write a skill in `~/workspace/custom-skills/<name>/` from `/opt/muse/skills/custom-connector-setup/templates/skill/`, with a `skill.yaml` whose `description` names the area and says when to use it, beside a `SKILL.md` that has no frontmatter. Without that description, `muse.skill_search` never finds the skill.
 >>>
 
-## figure-it-out/SKILL.md
-<<<
-read the Principles section of the
-===
-read the Apply the principles section of the
->>>
-
 ## ketchup/SKILL.md
 <<<
 a chart or diagram from `/visualize`,
@@ -461,4 +444,107 @@ a chart or diagram drawn with code,
 a `/visualize` chart for numbers
 ===
 a chart drawn with code for numbers
+>>>
+
+## poteto-mode/SKILL.md
+<<<
+Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.
+===
+The other pstack skills live beside this one in `~/workspace/custom-skills/`, each as `<name>/SKILL.md` with the name in snake case. The operator is the user.
+>>>
+<<<
+- Starting any agent, whether a Task subagent or a Project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `poteto-agent`.
+===
+- Starting any agent → write its whole brief into the `message` of `subagent.spawn`, per the Subagents section, and paste the full text of `~/workspace/custom-skills/poteto_mode/worker.md` into it. The runtime flags a separate rules file and tells the child not to follow it, so the operator's rules reach another agent no other way. Keep the rest of the brief to the goal and the task.
+>>>
+<<<
+- Before commit → `/deslop` from the `cursor-team-kit` plugin. Before review → **no-comments**.
+===
+- Before commit → strip slop from the diff by hand. Before review → **no-comments**.
+>>>
+<<<
+- Shipping UI / IDE / CLI → `control-ui` or `control-cli` from `cursor-team-kit`.
+===
+- Shipping UI / IDE / CLI → the control skill, the project's verification skill that `muse.skill_search` finds. Without one, make it with **create-verification-skill**.
+>>>
+<<<
+- PR status → the **Babysit** playbook, not Cursor's built-in babysit skill. Landing a green stack → the **Shipping** playbook.
+===
+- PR status → `gh` through the route your `~/TOOLS.md` gives. Open or land a pull request only where and how your `~/AGENTS.md` allows.
+>>>
+<<<
+Each leaf is the **principle-<title>** skill, with the title in kebab case, hyphens kept and other punctuation dropped,
+===
+Each leaf is `~/workspace/custom-skills/principle_<title>/SKILL.md`, with the title in snake case and other punctuation dropped,
+>>>
+<<<
+**Just do it.** Use any MCP tool. Reversible work and external actions (team chat, ticket updates, kicking off evals) proceed without asking.
+===
+**Just do it.** Reversible work and harmless outside actions, such as reading a connector or starting a check, proceed without asking.
+>>>
+<<<
+**Always pause** for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.
+===
+**Always pause** for irreversible writes: force-push to shared branches, deploys, data deletion, a message to someone else.
+>>>
+<<<
+**Use `subagent_type: "poteto-agent"` for any subagent you spawn directly inside a playbook step.** The chat that receives `/poteto-mode` runs the playbook itself. Routed workflow skills (`interrogate`, `swarm`) set their own `subagent_type`. Respect it.
+===
+**Start a child with `subagent.spawn`.** It takes `message`, and `items` for files, and nothing else. It runs your model and effort, and has no agent type, read-only mode or worktree option. The chat that uses this skill runs the playbook itself. Routed workflow skills (`interrogate`, `swarm`) say how to start their children. Respect it.
+>>>
+<<<
+**Defaults for every `Task` call.** `run_in_background: true`, agent mode (readonly strips MCP), file pointers not inlined context, and an explicit model per role, Project workers included. `/setup-pstack` writes `~/.cursor/rules/pstack-models.mdc`, whose per-role lines override the defaults below and the role models in the routed skills (`arena`, `swarm`, `interrogate`). A role with no line keeps its default. A line of `inherit-parent` or `auto` runs the role on the parent model, so omit `model` and spawn `generalPurpose`, because `poteto-agent` defaults to Opus 5.5. Each code playbook reads its own line (`feature, refactoring`, `bug-fix`, `perf-issue`, or `hillclimb`), prose and judgment read `judgment and prose`, and trivial mechanical edits read `swarm workers`. If the rule has no `# defaults: 3` line, an older setup wrote it. Keep honoring its lines, and tell the user once per session to rerun `/setup-pstack`.
+===
+**Write the whole brief into `message`.** Put these in it, in this order. The goal. The task and what it may change, with its own folder under `~/workspace` when it writes. When it writes code in its own checkout, make a git worktree under `~/workspace` for it yourself. The full text of `~/workspace/custom-skills/poteto_mode/worker.md`. That it starts no children unless you say so. That it reads `~/workspace/custom-skills/poteto_mode/SKILL.md` in full and the principle leaves it applies. Say in the message that the child must not change files when the work is read-only. Run N children with N `subagent.spawn` calls in one turn, or one `workflow.launch` for a large batch.
+>>>
+<<<
+- Code, prose, and judgment: `claude-opus-5-5-xhigh-fast`.
+- Trivial mechanical edits: `claude-opus-5-5-high-fast`.
+- Diverse review and design panels: one runner each on `claude-fable-5-2-high`, `claude-opus-5-5-high-fast`, and `gemini-4-neon-xhigh`.
+===
+
+>>>
+<<<
+**Fable 5.2 is an exception.** It runs outside a panel only when the user named it for this task or two Opus 5.5 xhigh runs of the same brief failed its check. Say which. Difficulty alone never qualifies.
+===
+
+>>>
+<<<
+**Match the model to the job.** Start from the role's line or default, keep its family, and set the level the job needs. The `/setup-pstack` budget sets each role's starting level. Panel seats keep their listed level. Raise any other role one step, up to xhigh, for the hardest or subtlest work, lower it one step for judgment, and two or more steps for routine work. No role runs above xhigh. Opus 5.5 always runs its `-fast` slug. Verification always runs on the `swarm workers` model, `claude-opus-5-5-high-fast` by default. A Gemini seat runs at `gemini-4-neon-xhigh` unless its line names another level. If the Task tool rejects a slug, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then the closest valid slug of the same family, then omit `model`. Say so.
+===
+**Get a second opinion or a panel from another vendor through seats**, the commands your `~/TOOLS.md` names for running another vendor's coding agent. Give every seat the same prompt. Run reviewers and judges read-only. A seat that writes gets its own folder under `~/workspace`, never `/tmp`. With no seat, use `subagent.spawn` children and say that every voice ran your own model. Say in the verdict which seats ran.
+>>>
+<<<
+A second opinion is the same prompt on another vendor's model.
+===
+A second opinion is the same prompt on a seat.
+>>>
+<<<
+Resume an existing subagent only when
+===
+Steer a running child with `subagent.send`. Resume one with `subagent.resume` only when
+>>>
+<<<
+Copy its steps into the todolist tool first.
+===
+Load the `todo` namespace with `tool_search.load_tool_namespace`, then copy its steps into `todo.write` first.
+>>>
+<<<
+Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Babysit, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Multi-phase plan, Worktree cleanup, Opening a PR.
+===
+Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Autonomous run, Session pickup, Pause safely, Multi-phase plan, Opening a PR.
+
+Run `git` and `gh` through the route your `~/TOOLS.md` gives when this machine cannot reach the host.
+>>>
+
+## poteto-mode/worker.md
+<<<
+- If you start an agent, the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of the folder that holds this file.
+===
+- If you start an agent, paste these rules into its message as you got them.
+>>>
+<<<
+- Open every PR ready for review, never as a draft.
+===
+- Where your `~/AGENTS.md` allows a pull request, open it ready for review, never as a draft.
 >>>

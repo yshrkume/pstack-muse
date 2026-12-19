@@ -4,7 +4,7 @@
 
 ## What changed
 
-<!-- Which rule changed: rewrites.md, overrides/ (with overrides/REVIEWED), config, forbidden, generate, link, or a workflow. -->
+<!-- Which rule changed: rewrites.md (with rewrites.lock), config, forbidden, generate, link, or a workflow. -->
 
 ## Checklist
 

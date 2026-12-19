@@ -27,4 +27,4 @@ body:
     id: fix
     attributes:
       label: Suggested fix
-      description: A rewrite for rewrites.md, an override, or a change to forbidden, if you have one.
+      description: A rewrite for rewrites.md or a change to forbidden, if you have one.

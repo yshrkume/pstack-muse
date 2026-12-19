@@ -45,7 +45,7 @@ With no seat, the skills run your own model and say that every voice shares it. 
 
 - Some poteto-mode playbooks are left out for the same reason, such as the ones that run Cursor cloud agents.
 
-- `poteto_mode/SKILL.md` is written by hand for Muse (`overrides/poteto-mode/SKILL.md`). Muse children take one message and nothing else, so the brief carries every rule.
+- In `poteto_mode`, a child takes one message and nothing else, so the parent writes the whole brief into it, with the text of `worker.md`.
 
 ## How it is made
 
@@ -53,13 +53,11 @@ With no seat, the skills run your own model and say that every voice shares it. 
 
 1. It writes `skill.yaml` from the frontmatter and the first heading.
 
-2. It replaces a file with `overrides/<name>/<path>` when `overrides/REVIEWED` holds the sha256 of the upstream file it was written against.
-
-3. It applies the exact-text rewrites in `rewrites.md`, then turns skill references into links. A model name in a rewrite matches any model name, because Muse cannot pick one.
+2. It applies the exact-text rewrites in `rewrites.md`, then turns skill references into links. A model name in a rewrite matches any model name, because Muse cannot pick one.
 
    `rewrites.lock` pins each upstream file that a rewrite applies to. When upstream changes one, the skill is held, because the Muse sentence may no longer agree with the sentences around it. `./generate <checkout> --accept` pins the new text after someone reads it.
 
-4. It checks the result against `forbidden`. A skill that still names a Claude Code or Cursor feature, or one person's machine, is held: its previous version stays, and a new skill is not shipped.
+3. It checks the result against `forbidden`. A skill that still names a Claude Code or Cursor feature, or one person's machine, is held: its previous version stays, and a new skill is not shipped.
 
 `./generate --check` is the contract every committed skill meets. CI runs it, the tests, and a fresh generation from the commit in `upstream` that must match `skills/` byte for byte.
 

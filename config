@@ -3,7 +3,6 @@
 exclude setup-pstack # writes Cursor's per-role model rule; a Muse child always runs the session's model
 exclude make-bot-ui # builds on Cursor's webhook routines and secret-request card; Muse documents no webhook trigger
 exclude poteto-help # answers from Cursor's install guide and slash commands; README.md covers Muse
-drop poteto-mode/worker.md # the runtime flags it as instructions to ignore; overrides/poteto-mode/SKILL.md carries its rules
 drop poteto-mode/scripts # watch-pr is a long-running GitHub poller for Cursor's background shell
 drop */scripts/test # test corpora, not used at run time
 attach comment-sicko no-comments # no-comments spawns it; its brief rides in the message

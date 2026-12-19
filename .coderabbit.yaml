@@ -26,10 +26,6 @@ reviews:
       instructions: >-
         One Python regex per line. A pattern that is too broad holds skills that are fine;
         one that is too narrow lets a Claude Code or Cursor term ship. Say which.
-    - path: "overrides/**"
-      instructions: >-
-        Hand-written replacements for upstream files. overrides/REVIEWED must hold the
-        sha256 of the upstream file each one was written against.
     - path: "config"
       instructions: "Every exclude and drop line needs its reason after the #."
     - path: ".github/workflows/**"
