@@ -126,16 +126,28 @@ def read_reviewed():
 
 
 def adapter_names(checkout):
-    """The Cursor names in the first column of the tables in upstream's own harness adapter."""
+    """The Cursor names in the first column of the tables in upstream's own harness adapter.
+
+    A cell with code quotes gives each quoted name; a cell without them is one name.
+    None when the adapter is missing or has no table, so a moved file cannot pass for a clean one.
+    """
     path = os.path.join(checkout, "pstack", "docs", "harness", "claude-code.md")
+    if not os.path.exists(path):
+        return None
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            cells = line.strip().strip("|").split("|") if line.startswith("|") else []
+            if len(cells) < 2:
+                continue
+            if set(cells[0]) <= set("- :"):
+                rows.pop()  # the header row above the separator
+                continue
+            rows.append(cells[0].strip())
     names = set()
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                cells = line.strip().strip("|").split("|") if line.startswith("|") else []
-                if len(cells) >= 2 and not set(cells[0]) <= set("- :"):
-                    names.update(re.findall(r"`([^`]+)`", cells[0]))
-    return sorted(names)
+    for cell in rows:
+        names.update(re.findall(r"`([^`]+)`", cell) or [cell])
+    return sorted(names) or None
 
 
 def frontmatter(text):
@@ -418,7 +430,11 @@ def main():
                 unused += 1
     # Upstream keeps its adapter's list of Cursor names current, so a name forbidden misses is a gap.
     unknown = 0
-    for name in adapter_names(checkout):
+    adapter = adapter_names(checkout)
+    if adapter is None:
+        print("unknown Cursor names: no table in pstack/docs/harness/claude-code.md (find where upstream moved it)")
+        unknown += 1
+    for name in adapter or []:
         if name not in plain and not any(p.search(f"`{name}`") for p in pats):
             print(f"unknown Cursor name in docs/harness/claude-code.md: `{name}` (add it to forbidden, or to config as plain)")
             unknown += 1

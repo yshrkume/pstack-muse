@@ -47,3 +47,4 @@ cursor\.(sh|com)
 # Cursor names from upstream's harness adapter that no line above catches.
 \benvironment: "(cloud|local)"|\bcloud_base_branch\b|\bfile_attachments\b|\binherit-parent\b
 \b(claude|gemini|grok|gpt|composer)(-[a-z0-9]+)*-\*
+\b[Bb]ug[Bb]ot\b|\bbuilt-in PR tool\b|\btodolist tool\b

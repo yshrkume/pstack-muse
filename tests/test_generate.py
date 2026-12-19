@@ -71,6 +71,7 @@ class CommittedSkills(unittest.TestCase):
             "unknown slash command": "Draw a chart with `/visualize`.",
             "unknown CamelCase tool": "Ask with `AskFollowup` first.",
             "adapter field": 'Spawn it with `environment: "cloud"`.',
+            "adapter row without code quotes": "Wait for Bugbot, then copy the steps into the todolist tool.",
         }
         for kind, sentence in leftovers.items():
             with self.subTest(kind), tempfile.TemporaryDirectory() as tmp:
@@ -110,6 +111,8 @@ class Generator(unittest.TestCase):
             shutil.copy(os.path.join(ROOT, f), self.gen)
         sk = os.path.join(self.up, "pstack", "skills")
         write(os.path.join(self.up, "pstack", "plugin.json"), json.dumps({"version": "9.9.9"}))
+        self.adapter = os.path.join(self.up, "pstack", "docs", "harness", "claude-code.md")
+        write(self.adapter, "| Cursor | Claude Code |\n| --- | --- |\n| `Task` | `Agent` |\n")
         write(f"{sk}/clean-one/SKILL.md",
               skill("clean-one", '"Do a clean thing. Use for /clean-one."', "# Clean One\n\nRead the **fixed** skill.\n"))
         write(f"{sk}/dirty/SKILL.md", skill("dirty", "Dirty.", "# Dirty\n\nOpen a todolist with `TodoWrite`.\n"))
@@ -165,8 +168,7 @@ class Generator(unittest.TestCase):
 
     def test_strict_fails_when_the_harness_adapter_names_a_term_forbidden_misses(self):
         shutil.rmtree(os.path.join(self.up, "pstack", "skills", "dirty"))
-        doc = os.path.join(self.up, "pstack", "docs", "harness", "claude-code.md")
-        write(doc, "| Cursor | Claude Code |\n| --- | --- |\n| `Task` | `Agent` |\n")
+        doc = self.adapter
         self.assertEqual(self.generate("--strict").returncode, 0)
         write(doc, read(doc) + "| `canvas_id: <id>` | Omit. |\n")
         r = self.generate("--strict")
@@ -175,6 +177,13 @@ class Generator(unittest.TestCase):
         with open(f"{self.gen}/config", "a", encoding="utf-8") as f:
             f.write("plain canvas_id: <id> # a test placeholder\n")
         self.assertEqual(self.generate("--strict").returncode, 0, "a plain line did not clear the name")
+        write(doc, read(doc) + "| Cloud runner | Skip it. |\n")
+        r = self.generate("--strict")
+        self.assertIn("unknown Cursor name in docs/harness/claude-code.md: `Cloud runner`", r.stdout, "a name without code quotes was skipped")
+        os.remove(doc)
+        r = self.generate("--strict")
+        self.assertEqual(r.returncode, 1, "--strict passed without the adapter it checks against")
+        self.assertIn("no table in pstack/docs/harness/claude-code.md", r.stdout)
 
     def test_helper_scripts_keep_the_executable_bit(self):
         sk = os.path.join(self.up, "pstack", "skills")
