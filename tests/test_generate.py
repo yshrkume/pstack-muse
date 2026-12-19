@@ -304,6 +304,33 @@ class Generator(unittest.TestCase):
         self.assertTrue(os.access(f"{self.out}/clean_one/scripts/run", os.X_OK), "an upstream script lost its executable bit")
         self.assertFalse(os.access(f"{self.out}/clean_one/scripts/data.txt", os.X_OK), "a plain file became executable")
 
+    def test_the_skill_list_gives_each_skill_its_first_sentence(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        write(f"{sk}/principle-tidy/SKILL.md",
+              skill("principle-tidy", '"Put a | b back. Apply when things pile up."', "# Tidy\n\nPut things away.\n"))
+        self.assertEqual(self.generate().returncode, 0)
+        workflows, principles = read(os.path.join(self.gen, "SKILLS.md")).split("\n## Principles\n")
+        self.assertIn("| `clean_one` | Do a clean thing. |\n", workflows)
+        self.assertIn("| `kept` | Kept. |\n", workflows, "a one-sentence description lost its text")
+        self.assertIn("| `principle_tidy` | Put a \\| b back. |\n", principles)
+        self.assertNotIn("principle_tidy", workflows, "a principle skill is listed with the workflows")
+
+    def test_check_fails_until_the_skill_list_is_regenerated(self):
+        self.assertEqual(self.generate().returncode, 0)
+        check = [sys.executable, os.path.join(self.gen, "generate"), "--check"]
+        r = run(*check)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        yaml = f"{self.out}/kept/skill.yaml"
+        write(yaml, read(yaml).replace('"Kept."', '"Kept for good."'))
+        r = run(*check)
+        self.assertEqual(r.returncode, 1, "a changed description passed with the old skill list")
+        self.assertIn("SKILLS.md: out of date, run ./generate", r.stdout)
+        write(f"{self.up}/pstack/skills/kept/SKILL.md", skill("kept", "Kept for good.", "# Kept\n\nVersion one.\n"))
+        self.assertEqual(self.generate().returncode, 0)
+        r = run(*check)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("| `kept` | Kept for good. |\n", read(os.path.join(self.gen, "SKILLS.md")))
+
     def test_next_release_keeps_what_works(self):
         self.assertEqual(self.generate().returncode, 0)
         sk = os.path.join(self.up, "pstack", "skills")
