@@ -234,6 +234,17 @@ class Generator(unittest.TestCase):
         self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
         self.assertNotIn("skills/kept/SKILL.md", read(f"{self.gen}/rewrites.lock"), "--accept kept a pin with no rewrite")
 
+    def test_accept_keeps_the_old_pin_of_a_skill_it_holds(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        shutil.rmtree(f"{sk}/dirty")
+        self.assertEqual(self.generate("--accept", "--strict").returncode, 0)
+        lock = read(f"{self.gen}/rewrites.lock")
+        write(f"{sk}/fixed/SKILL.md", skill("fixed", "Fixed.", "# Fixed\n\nSpawn a `Task` subagent. Then use `TodoWrite`.\n"))
+        r = self.generate("--accept", "--strict")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("hold fixed", r.stdout)
+        self.assertEqual(read(f"{self.gen}/rewrites.lock"), lock, "--accept pinned the text of a skill it held")
+
     def test_the_report_keeps_changed_lines_that_look_like_diff_headers(self):
         sk = os.path.join(self.up, "pstack", "skills")
         shutil.rmtree(f"{sk}/dirty")
