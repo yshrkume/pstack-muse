@@ -63,6 +63,7 @@ class CommittedSkills(unittest.TestCase):
             "Cursor built-in": "Use `create-skill` alone, no mining required.",
             "dropped playbook": "Opening a PR does not start a babysit.",
             "worker.md kickoff": "The first line of its kickoff is `Read <path>/worker.md before anything else.`",
+            "worker.md read by the child": "Tell the child to open worker.md and follow it.",
             "model choice": "Spawn parallel subagents on a fast, cheap model, each taking a slice.",
             "excluded skill": "Run [setup-pstack](~/workspace/custom-skills/setup_pstack/SKILL.md) first.",
             "excluded skill folder": "Open [setup-pstack](~/workspace/custom-skills/setup_pstack) first.",
@@ -283,6 +284,16 @@ class Generator(unittest.TestCase):
             f.write("\n## kept/SKILL.md\n<<<\nPick `claude-opus-5-5-high-fast`.\n===\n>>>\n")
         self.assertEqual(self.generate().returncode, 0)
         self.assertIn("Before.\n\nAfter.\n", read(f"{self.out}/kept/SKILL.md"))
+
+    def test_blank_lines_in_an_example_survive(self):
+        sk = os.path.join(self.up, "pstack", "skills")
+        write(f"{sk}/kept/SKILL.md", skill("kept", "Kept.", "# Kept\n\n```python\ntext = \"\"\"before\n\n\nafter\"\"\"\n```\n\nPick `claude-opus-5-5-high-fast`. Then go.\n"))
+        with open(f"{self.gen}/rewrites.md", "a", encoding="utf-8") as f:
+            f.write("\n## kept/SKILL.md\n<<<\nPick `claude-opus-5-5-high-fast`. \n===\n>>>\n")
+        self.assertEqual(self.generate().returncode, 0)
+        body = read(f"{self.out}/kept/SKILL.md")
+        self.assertIn("before\n\n\nafter", body, "a blank line inside a code example was removed")
+        self.assertIn("\n\nThen go.\n", body)
 
     def test_helper_scripts_keep_the_executable_bit(self):
         sk = os.path.join(self.up, "pstack", "skills")

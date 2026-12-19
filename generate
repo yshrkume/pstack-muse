@@ -234,13 +234,14 @@ def rewrite_md(skill, rel, text, rules, used, names):
     for key in (f"{skill}/{rel}", "*"):
         for find, replace in rules.get(key, []):
             pattern = finder(find)
+            if not replace:
+                # A rule that deletes a whole paragraph takes the blank line after it too.
+                pattern = re.compile(r"(?:(?<=\n\n)|\A)" + pattern.pattern + r"(?:\n\n|\n?\Z)|" + pattern.pattern)
             if pattern.search(text):
                 text = pattern.sub(lambda m: replace, text)
                 used.add((key, find))
                 hit = True
     text = link_rewrites(text, names)
-    # A rule that deletes a paragraph leaves its blank lines behind.
-    text = re.sub(r"\n{3,}", "\n\n", text)
     return "\n".join(line.rstrip() for line in text.splitlines()) + "\n", hit
 
 

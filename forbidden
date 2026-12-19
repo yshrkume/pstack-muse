@@ -12,7 +12,7 @@
 \bxhigh\b|\breasoning effort\b|\beffort level\b
 \bplugins?\b|\bsession-start\b|\bsessionStart\b|\bProject worker\b|\bPlan mode\b|\bAgent mode\b|\balways-applied rule\b|\.mdc\b
 ~/\.claude\b|~/\.cursor\b|\.cursor/|\.claude/|CLAUDE\.md|claude-project-dir\.mjs|find-transcript\.mjs|index-transcript\.mjs|agent-transcripts|\$CLAUDE_|CURSOR_
-muse-tools\.md|\bsubagent_spawn\b|\bread_skill\b|worker\.md before anything else
+muse-tools\.md|\bsubagent_spawn\b|\bread_skill\b|(?<!custom-skills/poteto_mode/)\bworker\.md\b
 \breasoning level\b|`(arena runners|interrogate reviewers|swarm workers|arena cross-judge pool|judgment and prose)`
 # Cursor app features with no Muse counterpart.
 \bupdate_state\b
