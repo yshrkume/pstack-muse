@@ -15,4 +15,4 @@
 
 ## Verification
 
-<!-- The generate output for the skills this touches. For a change Muse must act on, the verify-muse skill's result (.claude/skills/verify-muse). Quote result lines as text, never a screenshot of the Muse window. -->
+<!-- The generate output for the skills this touches. For a change Muse must act on, the verify-muse skill's result (.agents/skills/verify-muse). Quote result lines as text, never a screenshot of the Muse window. -->
