@@ -3,7 +3,7 @@
 ## What runs on your Muse computer
 
 - `git clone` and `git pull` copy this repository from GitHub.
-- `link` makes symbolic links in `~/workspace/custom-skills/` and removes the links it made. It reads none of your files and sends nothing anywhere. Read [link](link) before you run it. It is a short shell script.
+- `link` makes symbolic links in `~/workspace/custom-skills/`, and removes a link it made when that skill is gone. It leaves a folder or link of yours that has a skill's name. It reads none of your files and sends nothing anywhere. Read [link](link) before you run it. It is a short shell script.
 - The skills are Markdown that Muse reads and follows. A few skills also ship helper scripts in a `scripts/` folder, such as `statechart` and `show_me_your_work`. Muse runs a helper only while it follows that skill, never at install or update. The first TLA+ check in `statechart` downloads TLC and Java with `mise`.
 - A seat for another company's model, if you name one in `~/TOOLS.md`, receives the briefs that the skills send it. A brief can hold your code and files.
 

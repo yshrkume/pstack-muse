@@ -7,8 +7,8 @@ Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack) skills
 Every step on this page is a message that you paste into a new side chat in Muse.
 
 - **Install.** Send the message in [Install](#install). Muse copies this repository and links each skill into its custom skills folder.
-- **Remove.** Send `Run this command: git -C ~/.local/share/pstack-muse checkout -q main && ~/.local/share/pstack-muse/link --remove && rm -rf ~/.local/share/pstack-muse`. Your own skills stay.
-- **Safety.** Install runs `git` and [`link`](link), a short shell script that only makes and removes its own links. The skills are instructions that Muse follows. [Is it safe?](#is-it-safe) says what they can make Muse do.
+- **Remove.** If you added the daily update job, remove it first, as [Uninstall](#uninstall) shows. Then send `Run this command: find ~/workspace/custom-skills -maxdepth 1 -lname '*/.local/share/pstack-muse/skills/*' -delete && rm -rf ~/.local/share/pstack-muse`. Your own skills stay.
+- **Safety.** Install runs `git` and [`link`](link), a short shell script that only makes and removes its own links, and leaves anything of yours with a skill's name. The skills are instructions that Muse follows. [Is it safe?](#is-it-safe) says what they can make Muse do.
 
 ## What you get
 
@@ -77,24 +77,24 @@ Do not edit the linked skills. An update can stop with an error on an edited ski
 
 ## Uninstall
 
-Send:
-
-```text
-Run this command and show me its output:
-git -C ~/.local/share/pstack-muse checkout -q main && ~/.local/share/pstack-muse/link --remove && rm -rf ~/.local/share/pstack-muse
-```
-
-The command works for every version, a fixed one included. `link --remove` deletes only the links that point into `~/.local/share/pstack-muse`. Your own skills stay.
-
-If you added the daily update job, also send:
+If you added the daily update job, remove it first, so that it does not link the skills again. Send:
 
 ```text
 Remove the daily cron job that runs git -C ~/.local/share/pstack-muse pull.
 ```
 
+Then send:
+
+```text
+Run this command and show me its output:
+find ~/workspace/custom-skills -maxdepth 1 -lname '*/.local/share/pstack-muse/skills/*' -delete && rm -rf ~/.local/share/pstack-muse
+```
+
+The command works for every version, a fixed one included. It deletes only the links in `~/workspace/custom-skills/` that point into `~/.local/share/pstack-muse`, then deletes that folder. Your own skills stay.
+
 ## Is it safe?
 
-- Install and update run `git` and `link`. `git` copies this repository from GitHub. `link` makes and removes its own links in `~/workspace/custom-skills/`, and it reads none of your files.
+- Install and update run `git` and `link`. `git` copies this repository from GitHub. `link` makes and removes its own links in `~/workspace/custom-skills/`, and it reads none of your files. Uninstall runs `find` and `rm` on those links and on the copy of this repository.
 - The skills are text that Muse follows. `statechart` and `show_me_your_work` also include helper scripts. Muse runs a helper only while it follows the skill that ships it, never at install or update. The first TLA+ check in `statechart` downloads TLC and Java with `mise`.
 - Some skills tell Muse to open pull requests. Write in `~/AGENTS.md` where Muse may open them.
 - A skill is an instruction to Muse, so a new version of a skill changes what Muse does. [SECURITY.md](SECURITY.md) has the details and says how to report a problem in private.
