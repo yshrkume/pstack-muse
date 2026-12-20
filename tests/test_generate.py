@@ -1,6 +1,7 @@
 """Tests for ./generate and ./link. Run: python3 -m unittest discover -s tests"""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -315,6 +316,12 @@ class Generator(unittest.TestCase):
         self.assertIn("| `principle_tidy` | Put a \\| b back. |\n", principles)
         self.assertNotIn("principle_tidy", workflows, "a principle skill is listed with the workflows")
 
+    def test_another_out_folder_leaves_the_file_beside_it_alone(self):
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        write(os.path.join(elsewhere, "SKILLS.md"), "mine\n")
+        self.assertEqual(self.generate("--out", os.path.join(elsewhere, "skills")).returncode, 0)
+        self.assertEqual(read(os.path.join(elsewhere, "SKILLS.md")), "mine\n")
+
     def test_check_fails_until_the_skill_list_is_regenerated(self):
         self.assertEqual(self.generate().returncode, 0)
         check = [sys.executable, os.path.join(self.gen, "generate"), "--check"]
@@ -372,20 +379,39 @@ class Link(unittest.TestCase):
         self.assertFalse(os.path.lexists(os.path.join(self.dest, "alpha")), "a skill gone from the repo kept its link")
         self.assertTrue(os.path.islink(os.path.join(self.dest, "other")), "a link not into this repo was removed")
 
-    def test_remove_takes_out_only_this_checkouts_links(self):
-        self.assertEqual(self.link().returncode, 0)
-        shutil.rmtree(os.path.join(self.repo, "skills", "beta"))
-        write(os.path.join(self.dest, "mine", "SKILL.md"), "# mine\n")
-        os.symlink("/elsewhere", os.path.join(self.dest, "other"))
-        r = self.link("--remove")
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
-        self.assertEqual(sorted(os.listdir(self.dest)), ["mine", "other"])
-        self.assertEqual(read(os.path.join(self.dest, "mine", "SKILL.md")), "# mine\n")
-        self.assertEqual(os.readlink(os.path.join(self.dest, "other")), "/elsewhere")
-        self.assertEqual(self.link("--remove").returncode, 0)
-        shutil.rmtree(self.dest)
-        self.assertEqual(self.link("--remove").returncode, 0)
-        self.assertFalse(os.path.exists(self.dest), "--remove made the folder it was taking links out of")
+    def test_leaves_a_link_of_the_users_own_with_a_skill_name(self):
+        os.makedirs(self.dest)
+        os.symlink("/elsewhere/alpha", os.path.join(self.dest, "alpha"))
+        r = self.link()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(os.readlink(os.path.join(self.dest, "alpha")), "/elsewhere/alpha")
+        self.assertIn("alpha", r.stderr)
+        self.assertEqual(os.readlink(os.path.join(self.dest, "beta")), os.path.join(self.repo, "skills", "beta"))
+
+
+class Uninstall(unittest.TestCase):
+    """The README's uninstall command, run as written with HOME pointing at a scratch folder."""
+
+    def test_takes_out_this_checkouts_links_and_the_clone(self):
+        readme = read(os.path.join(ROOT, "README.md"))
+        section = readme.split("## Uninstall", 1)[1]
+        command = re.search(r"```text\nRun this command[^\n]*\n(.*?)\n```", section, re.S).group(1)
+        self.assertIn(command, readme.split("## What you get", 1)[0], "the first screen gives another command")
+        home = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home)
+        clone = os.path.join(home, ".local", "share", "pstack-muse")
+        os.makedirs(os.path.join(clone, "skills"))
+        shutil.copy(os.path.join(ROOT, "link"), clone)
+        for name in ("alpha", "beta"):
+            write(os.path.join(clone, "skills", name, "SKILL.md"), f"# {name}\n")
+        dest = os.path.join(home, "workspace", "custom-skills")
+        self.assertEqual(run("sh", os.path.join(clone, "link")).returncode, 0)
+        write(os.path.join(dest, "mine", "SKILL.md"), "# mine\n")
+        os.symlink("/elsewhere", os.path.join(dest, "other"))
+        r = subprocess.run(["sh", "-c", command], capture_output=True, text=True, env={**os.environ, "HOME": home})
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual(sorted(os.listdir(dest)), ["mine", "other"])
+        self.assertFalse(os.path.exists(clone), "the clone is still there")
 
 
 if __name__ == "__main__":

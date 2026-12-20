@@ -18,8 +18,8 @@ pstack/skills/<name>/ into that layout:
 
 Exit status: 0, or 1 with --strict when a skill was held, a rewrite went unused
 or has no pin, or upstream's harness adapter names a Cursor term that forbidden
-does not know. Writes <out>/../upstream, and <out>/../SKILLS.md, the list of
-skills that the README links to.
+does not know. Writes <out>/../upstream. For this repository's own skills/, it
+also writes SKILLS.md, the list of skills that the README links to.
 
 rewrites.lock pins the sha256 of each upstream file a rewrite applies to, with
 model slugs masked. A rewrite changes one sentence, so when upstream changes the
@@ -565,8 +565,9 @@ def main():
         commit = "unknown"
     with open(os.path.join(os.path.dirname(out), "upstream"), "w", encoding="utf-8") as f:
         f.write(f"repository cursor/plugins\nversion {version}\ncommit {commit}\n")
-    with open(os.path.join(os.path.dirname(out), "SKILLS.md"), "w", encoding="utf-8") as f:
-        f.write(skills_md(out))
+    if out == os.path.join(HERE, "skills"):
+        with open(os.path.join(HERE, "SKILLS.md"), "w", encoding="utf-8") as f:
+            f.write(skills_md(out))
     print(f"generated {len(made)} skills from pstack {version}, held {len(held)}")
     if strict and (held or unused or unknown or unpinned):
         sys.exit(1)
